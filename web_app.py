@@ -141,7 +141,8 @@ def start_cloud_background_monitor():
             import main
             while True:
                 main.run_pipeline()
-                time.sleep(1800)
+                # Run twice a day (every 12 hours = 43200 seconds)
+                time.sleep(43200)
         except Exception as ex:
             print(f"[Cloud Monitor] Notice: {ex}")
 

@@ -37,6 +37,71 @@ def clean_date_string(date_raw: str) -> str:
     d = re.sub(r"\s+", " ", d).strip()
     return d
 
+def extract_media_from_xml_node(item_elem) -> str:
+    """Extracts authentic news photographs from media:content, media:thumbnail, or enclosure in RSS."""
+    namespaces = {
+        'media': 'http://search.yahoo.com/mrss/',
+        'content': 'http://purl.org/rss/1.0/modules/content/'
+    }
+    try:
+        mc = item_elem.find('media:content', namespaces)
+        if mc is not None and mc.get('url'):
+            return mc.get('url').strip()
+    except Exception:
+        pass
+    try:
+        mt = item_elem.find('media:thumbnail', namespaces)
+        if mt is not None and mt.get('url'):
+            return mt.get('url').strip()
+    except Exception:
+        pass
+    try:
+        enc = item_elem.find('enclosure')
+        if enc is not None and enc.get('url'):
+            return enc.get('url').strip()
+    except Exception:
+        pass
+    for child in item_elem:
+        tag_lower = child.tag.lower()
+        if ('content' in tag_lower or 'thumbnail' in tag_lower) and child.get('url'):
+            u = child.get('url').strip()
+            if any(ext in u.lower() for ext in ['.jpg', '.jpeg', '.png', '.webp', '.gif']) or 'image' in child.get('medium', ''):
+                return u
+    desc = item_elem.findtext('description') or ''
+    m = re.search(r'<img[^>]+src=["\'](http[^"\']+)["\']', desc, re.I)
+    if m:
+        return m.group(1).strip()
+    return ""
+
+def extract_media_from_soup(soup, base_url: str) -> str:
+    """Extracts og:image, twitter:image, or real content photos from article HTML."""
+    if not soup:
+        return ""
+    # 1. Meta OpenGraph or Twitter Image
+    og_img = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name": "twitter:image"})
+    if og_img and og_img.get("content"):
+        candidate = og_img.get("content").strip()
+        if candidate.startswith("http") and not any(x in candidate.lower() for x in ["logo", "icon", "blank", "spacer", "placeholder"]):
+            return candidate
+
+    # 2. Content Body Images (PIB WriteReadData photos, PM India uploads, etc.)
+    body_elem = soup.find("div", class_=re.compile(r"innertrans|release-text|content-area|article-body|story-body", re.IGNORECASE))
+    if not body_elem:
+        body_elem = soup.find("article") or soup
+
+    for img in body_elem.find_all("img"):
+        src = img.get("src") or img.get("data-src") or ""
+        if not src:
+            continue
+        full_src = urllib.parse.urljoin(base_url, src)
+        src_lower = full_src.lower()
+        if any(skip in src_lower for skip in ["logo", "icon", "arrow", "banner", "btn", "spacer", "flag", "facebook", "twitter", "social"]):
+            continue
+        if any(ok in src_lower for ok in ["writereaddata", "photo", "upload", "wp-content", "image", "media", ".jpg", ".jpeg", ".png"]):
+            return full_src
+
+    return ""
+
 class PIBScraper:
     def __init__(self):
         if THIRD_PARTY_SCRAPER_AVAILABLE:
@@ -66,7 +131,7 @@ class PIBScraper:
         return match.group(1) if match else None
 
     def fetch_latest_releases_from_rss(self) -> List[Dict]:
-        """Fetches the latest PIB releases from the official English RSS feed."""
+        """Fetches the latest PIB releases from the official English RSS feed with media extraction."""
         releases = []
         raw_xml = self._make_request(config.PIB_RSS_ENGLISH)
         if not raw_xml:
@@ -83,6 +148,7 @@ class PIBScraper:
                     link = (item.findtext("link") or "").strip()
                     pub_date = (item.findtext("pubDate") or "").strip()
                     desc = (item.findtext("description") or "").strip()
+                    img_url = extract_media_from_xml_node(item)
 
                     link = ensure_english_pib_url(link)
                     prid = self.extract_prid_from_url(link) or str(abs(hash(title)))
@@ -92,7 +158,8 @@ class PIBScraper:
                         "title": title,
                         "link": link,
                         "published_date": clean_date_string(pub_date),
-                        "initial_desc": desc
+                        "initial_desc": desc,
+                        "image_url": img_url
                     })
         except Exception as e:
             # Fallback regex parser
@@ -103,6 +170,8 @@ class PIBScraper:
                     l_match = re.search(r"<link>(.*?)</link>", it, flags=re.DOTALL | re.IGNORECASE)
                     p_match = re.search(r"<pubDate>(.*?)</pubDate>", it, flags=re.DOTALL | re.IGNORECASE)
                     d_match = re.search(r"<description>(.*?)</description>", it, flags=re.DOTALL | re.IGNORECASE)
+                    m_img = re.search(r'<(?:media:content|enclosure|media:thumbnail)[^>]+url=["\'](http[^"\']+)["\']', it, re.I)
+                    img_url = m_img.group(1).strip() if m_img else ""
 
                     title = t_match.group(1).strip() if t_match else "Untitled"
                     link = l_match.group(1).strip() if l_match else ""
@@ -116,7 +185,8 @@ class PIBScraper:
                         "title": title,
                         "link": link,
                         "published_date": clean_date_string(pub_date),
-                        "initial_desc": desc
+                        "initial_desc": desc,
+                        "image_url": img_url
                     })
             except Exception as ex2:
                 print(f"[Scraper] Error parsing RSS XML: {e} / {ex2}")
@@ -125,7 +195,7 @@ class PIBScraper:
 
     def fetch_article_full_content(self, url: str) -> Dict[str, str]:
         """
-        Scrapes the full text, title, ministry, and date from the PIB article URL.
+        Scrapes the full text, title, ministry, date, and authentic photograph from the PIB article URL.
         If the page is Hindi, automatically detects and follows the official 'English' link.
         """
         result = {
@@ -134,7 +204,8 @@ class PIBScraper:
             "content": "",
             "date": "",
             "english_url": ensure_english_pib_url(url),
-            "pib_id": self.extract_prid_from_url(url) or ""
+            "pib_id": self.extract_prid_from_url(url) or "",
+            "image_url": ""
         }
         
         raw_html = self._make_request(url)
@@ -154,7 +225,6 @@ class PIBScraper:
                         eng_url = ensure_english_pib_url(eng_url)
                         eng_html = self._make_request(eng_url)
                         if eng_html:
-                            # Switch to official English page
                             raw_html = eng_html
                             soup = BeautifulSoup(raw_html, "html.parser")
                             result["english_url"] = eng_url
@@ -162,6 +232,10 @@ class PIBScraper:
                             if eng_prid:
                                 result["pib_id"] = eng_prid
                         break
+
+                # Extract Real News Photograph
+                active_page_url = result["english_url"] or url
+                result["image_url"] = extract_media_from_soup(soup, active_page_url)
 
                 # Extract Title
                 title_elem = soup.find("h1") or soup.find("h2") or soup.find(class_=re.compile(r"release-title|title", re.I))
@@ -218,7 +292,7 @@ class PIBScraper:
         return result
 
     def get_new_releases(self) -> List[Dict]:
-        """Pulls latest releases and fetches full text for each."""
+        """Pulls latest releases and fetches full text and media for each."""
         releases = self.fetch_latest_releases_from_rss()
         detailed_releases = []
 
@@ -226,6 +300,7 @@ class PIBScraper:
             url = item["link"]
             details = self.fetch_article_full_content(url)
             content = details["content"] if details["content"] else item.get("initial_desc", "")
+            img_url = details.get("image_url") or item.get("image_url", "")
 
             detailed_releases.append({
                 "pib_id": details.get("pib_id") or item["pib_id"],
@@ -233,13 +308,14 @@ class PIBScraper:
                 "ministry": details["ministry"],
                 "link": details.get("english_url") or url,
                 "published_date": details["date"] or item["published_date"],
-                "content": content
+                "content": content,
+                "image_url": img_url
             })
 
         return detailed_releases
 
     def fetch_mann_ki_baat_episodes(self, limit: int = 3) -> List[Dict]:
-        """Fetches the latest Mann Ki Baat episodes & transcripts from PM India with YouTube references."""
+        """Fetches the latest Mann Ki Baat episodes & transcripts from PM India with authentic photos & YouTube references."""
         episodes = []
         try:
             url = "https://www.pmindia.gov.in/en/mann-ki-baat/"
@@ -256,15 +332,16 @@ class PIBScraper:
                     full_link = href if href.startswith("http") else "https://www.pmindia.gov.in" + href
                     ep_id = f"MKB_{abs(hash(full_link)) % 1000000}"
                     
-                    # Fetch episode full content
+                    # Fetch episode full content & photograph
                     ep_html = self._make_request(full_link)
                     content = ""
+                    ep_img = ""
                     yt_link = "https://www.youtube.com/results?search_query=mann+ki+baat+latest+episode"
                     if ep_html:
                         ep_soup = BeautifulSoup(ep_html, "html.parser")
+                        ep_img = extract_media_from_soup(ep_soup, full_link)
                         paras = [p.get_text(strip=True) for p in ep_soup.find_all("p") if len(p.get_text(strip=True)) > 40]
                         content = "\n\n".join(paras[:15])
-                        # Look for embedded youtube link if present
                         for iframe in ep_soup.find_all("iframe"):
                             src = iframe.get("src", "")
                             if "youtube.com" in src or "youtu.be" in src:
@@ -279,7 +356,8 @@ class PIBScraper:
                         "youtube_link": yt_link,
                         "published_date": "Monthly Address",
                         "content": content or txt,
-                        "source_name": "Mann Ki Baat (PM Address)"
+                        "source_name": "Mann Ki Baat (PM Address)",
+                        "image_url": ep_img
                     })
                     found += 1
                     if found >= limit:
@@ -290,7 +368,7 @@ class PIBScraper:
         return episodes
 
     def fetch_pm_india_updates(self, limit: int = 4) -> List[Dict]:
-        """Fetches PM visits, cabinet decisions, and bilateral summits from PM India official portal."""
+        """Fetches PM visits, cabinet decisions, and bilateral summits with genuine event photographs."""
         updates = []
         try:
             url = "https://www.pmindia.gov.in/en/news-updates/"
@@ -310,11 +388,13 @@ class PIBScraper:
                     full_link = href if href.startswith("http") else "https://www.pmindia.gov.in" + href
                     clean_id = f"PM_{abs(hash(full_link)) % 1000000}"
 
-                    # Quick fetch of article body
+                    # Quick fetch of article body & photograph
                     item_html = self._make_request(full_link)
                     content = ""
+                    item_img = ""
                     if item_html:
                         item_soup = BeautifulSoup(item_html, "html.parser")
+                        item_img = extract_media_from_soup(item_soup, full_link)
                         paras = [p.get_text(strip=True) for p in item_soup.find_all("p") if len(p.get_text(strip=True)) > 35]
                         content = "\n\n".join(paras[:10])
 
@@ -325,7 +405,8 @@ class PIBScraper:
                         "link": full_link,
                         "published_date": "Official Release",
                         "content": content or txt,
-                        "source_name": "PM India (Visits & Cabinet)"
+                        "source_name": "PM India (Visits & Cabinet)",
+                        "image_url": item_img
                     })
                     found += 1
                     if found >= limit:
@@ -336,7 +417,7 @@ class PIBScraper:
         return updates
 
     def fetch_karnataka_news(self, limit: int = 4) -> List[Dict]:
-        """Fetches Karnataka state specific government policies, acts, and developments for KEA exams."""
+        """Fetches Karnataka state specific government policies, acts, and developments with authentic photos."""
         karnataka_items = []
         feed_url = "https://www.thehindu.com/news/national/karnataka/feeder/default.rss"
         try:
@@ -353,6 +434,7 @@ class PIBScraper:
                         pub_date = (item.findtext("pubDate") or "").strip()
                         desc = (item.findtext("description") or "").strip()
                         clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
+                        img_url = extract_media_from_xml_node(item)
                         item_id = f"KAR_{abs(hash(link)) % 1000000}"
 
                         karnataka_items.append({
@@ -362,7 +444,8 @@ class PIBScraper:
                             "link": link,
                             "published_date": clean_date_string(pub_date),
                             "content": clean_desc or title,
-                            "source_name": "Karnataka State News"
+                            "source_name": "Karnataka State News",
+                            "image_url": img_url
                         })
                         count += 1
                         if count >= limit:
@@ -373,7 +456,7 @@ class PIBScraper:
         return karnataka_items
 
     def fetch_reputed_newspapers(self, limit: int = 8) -> List[Dict]:
-        """Fetches national and policy news from The Hindu and The Indian Express RSS feeds."""
+        """Fetches national and policy news from The Hindu and The Indian Express RSS feeds with authentic photos."""
         newspaper_items = []
         feeds = [
             ("The Hindu", "https://www.thehindu.com/news/national/feeder/default.rss"),
@@ -400,9 +483,8 @@ class PIBScraper:
                     link = (item.findtext("link") or "").strip()
                     pub_date = (item.findtext("pubDate") or "").strip()
                     desc = (item.findtext("description") or "").strip()
-
-                    # Clean html tags from description
                     clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
+                    img_url = extract_media_from_xml_node(item)
                     item_id = f"NEWS_{abs(hash(link)) % 1000000}"
 
                     newspaper_items.append({
@@ -412,7 +494,8 @@ class PIBScraper:
                         "link": link,
                         "published_date": clean_date_string(pub_date),
                         "content": clean_desc or title,
-                        "source_name": source_label
+                        "source_name": source_label,
+                        "image_url": img_url
                     })
                     count += 1
                     if count >= per_feed:

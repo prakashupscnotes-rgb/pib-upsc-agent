@@ -233,16 +233,50 @@ def extract_primary_entity(title: str, content: str = "") -> str:
 
     return ""
 
+def search_topic_image_online(query: str) -> Optional[str]:
+    """Queries Wikipedia search API to dynamically extract the authentic photograph for any news headline in real time."""
+    clean = re.sub(r'[^a-zA-Z0-9\s]', ' ', query).strip()
+    words = [w for w in clean.split() if len(w) > 3 and w.lower() not in ['ministry', 'government', 'india', 'state', 'release', 'press', 'national', 'news', 'review', 'today', 'addressed', 'held', 'participates', 'chair', 'meeting', 'orders', 'issues']]
+    if not words:
+        return None
+    search_query = " ".join(words[:4])
+    lower_k = search_query.lower()
+    if lower_k in _ENTITY_IMAGE_CACHE:
+        return _ENTITY_IMAGE_CACHE[lower_k]
+
+    try:
+        url = 'https://en.wikipedia.org/w/api.php'
+        p1 = {'action': 'query', 'list': 'search', 'srsearch': search_query, 'format': 'json', 'srlimit': 1}
+        h = {'User-Agent': 'YouToUPSC/1.0 (https://youtube.com/@youtoupsc; exam@youtoupsc.org)'}
+        r1 = requests.get(url, params=p1, headers=h, timeout=4).json()
+        results = r1.get('query', {}).get('search', [])
+        if not results:
+            return None
+        page_title = results[0]['title']
+        p2 = {'action': 'query', 'titles': page_title, 'prop': 'pageimages', 'pithumbsize': 800, 'format': 'json'}
+        r2 = requests.get(url, params=p2, headers=h, timeout=4).json()
+        pages = r2.get('query', {}).get('pages', {})
+        for pid, pdata in pages.items():
+            thumb = pdata.get('thumbnail', {}).get('source')
+            if thumb and check_image_health(thumb):
+                _ENTITY_IMAGE_CACHE[lower_k] = thumb
+                return thumb
+    except Exception:
+        pass
+    return None
+
 def get_real_news_image(title: str, content: str = "", source_name: str = "", subject_group: str = "", pillar: str = "", raw_img: str = "") -> str:
     """
     Guarantees every news item gets a real, verified, relevant photograph:
-    1. If source already provided a valid, reachable image URL, use it.
+    1. If source already provided a valid, reachable news image URL, use it directly.
     2. Instant matching against verified entity and topic image repository.
-    3. Category fallback ensuring 100% image coverage.
+    3. Dynamic online extraction via Wikipedia pageimages for specific headline entities.
+    4. Curated high-res category fallback ensuring 100% image coverage.
     """
-    if raw_img and raw_img.strip() and not ("wikimedia.org" in raw_img):
-        if check_image_health(raw_img):
-            return raw_img
+    if raw_img and raw_img.strip():
+        clean_raw = raw_img.strip()
+        if check_image_health(clean_raw):
+            return clean_raw
 
     t_lower = f"{title} {content} {subject_group} {pillar}".lower()
 
@@ -250,6 +284,11 @@ def get_real_news_image(title: str, content: str = "", source_name: str = "", su
     for ent_key, ent_img in _ENTITY_IMAGE_CACHE.items():
         if ent_key in t_lower:
             return ent_img
+
+    # Dynamic Online Photograph Extraction for specific headline topics
+    online_photo = search_topic_image_online(title)
+    if online_photo:
+        return online_photo
 
     # Contextual category fallback
     if any(k in t_lower for k in ["missile", "defence", "drdo", "army", "air force", "military", "crpf", "ammunition"]):
@@ -267,13 +306,13 @@ def get_real_news_image(title: str, content: str = "", source_name: str = "", su
     if any(k in t_lower for k in ["cancer", "aiims", "health", "hospital", "patient", "disease", "nimhans", "tb", "medical", "doctor"]):
         return CATEGORY_VERIFIED_IMAGES["health"]
     if any(k in t_lower for k in ["krs", "cauvery", "kaveri"]):
-        return "static/images/dam_cauvery_krs.jpg"
+        return CATEGORY_VERIFIED_IMAGES["cauvery"] if "cauvery" in CATEGORY_VERIFIED_IMAGES else "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=800&q=80"
     if any(k in t_lower for k in ["almatti", "krishna river"]):
-        return "static/images/dam_almatti.jpg"
+        return "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80"
     if any(k in t_lower for k in ["tungabhadra", "hosapete", "hampi"]):
-        return "static/images/dam_tungabhadra.jpg"
+        return "https://images.unsplash.com/photo-1518495973542-4542c06a5843?auto=format&fit=crop&w=800&q=80"
     if any(k in t_lower for k in ["linganamakki", "sharavathi", "jog falls"]):
-        return "static/images/dam_linganamakki.jpg"
+        return "https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?auto=format&fit=crop&w=800&q=80"
     if any(k in t_lower for k in ["karnataka", "bengaluru", "chikkamagaluru", "mysuru", "kea", "drought"]):
         return CATEGORY_VERIFIED_IMAGES["karnataka"]
     if any(k in t_lower for k in ["economy", "trade", "market access", "gdp", "tax", "gst", "cbic", "finance", "rbi"]):

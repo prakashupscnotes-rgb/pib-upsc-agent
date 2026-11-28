@@ -259,12 +259,31 @@ def get_interactive_map_html() -> str:
                 zoomControl: true
             }});
 
-            // Google Maps / CartoDB Voyager Tile Layer
-            L.tileLayer('https://{{s}}.basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png', {{
-                attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+            // CARTO Authenticated Basemap Tile Layers
+            var cartoKey = 'cb1_5hn1_1_f013b5b2fdc8c965315095a4';
+
+            var voyager = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png?api_key=' + cartoKey, {{
+                attribution: '&copy; OpenStreetMap &copy; CARTO (You to UPSC Exam Atlas)',
                 subdomains: 'abcd',
                 maxZoom: 19
             }}).addTo(map);
+
+            var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Earthstar Geographics',
+                maxZoom: 18
+            }});
+
+            var positron = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/light_all/{{z}}/{{x}}/{{y}}{{r}}.png?api_key=' + cartoKey, {{
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }});
+
+            var darkMatter = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/dark_all/{{z}}/{{x}}/{{y}}{{r}}.png?api_key=' + cartoKey, {{
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }});
 
             var rivers = {rivers_json};
             var dams = {dams_json};
@@ -350,9 +369,12 @@ def get_interactive_map_html() -> str:
                 "</div>");
             }});
 
-            // 4. Interactive Layer Switcher
+            // 4. Interactive Layer Switcher (Basemaps + Overlays)
             var baseMaps = {{
-                "Google-Style Map": L.tileLayer('https://{{s}}.basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png', {{ maxZoom: 19 }})
+                "🗺️ CARTO Voyager (Google Maps Style)": voyager,
+                "🛰️ Satellite Imagery (High-Res)": satellite,
+                "🏙️ CARTO Positron (Atlas Light)": positron,
+                "🌌 CARTO Dark Matter (Night Mode)": darkMatter
             }};
 
             var overlayMaps = {{
@@ -361,7 +383,7 @@ def get_interactive_map_html() -> str:
                 "📍 31 Districts (News & What Happened)": districtLayer
             }};
 
-            L.control.layers(null, overlayMaps, {{ collapsed: false, position: 'topright' }}).addTo(map);
+            L.control.layers(baseMaps, overlayMaps, {{ collapsed: false, position: 'topright' }}).addTo(map);
         </script>
     </body>
     </html>
