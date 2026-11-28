@@ -141,6 +141,14 @@ def mark_telegram_sent(pib_id: str):
     conn.commit()
     conn.close()
 
+def update_article_image(pib_id: str, image_url: str):
+    """Persists a verified image URL to the database."""
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("UPDATE articles SET image_url = ?, image_verified = 1 WHERE pib_id = ?", (image_url, pib_id))
+    conn.commit()
+    conn.close()
+
 def get_unsent_relevant_articles() -> List[Dict]:
     conn = get_connection()
     c = conn.cursor()

@@ -136,12 +136,18 @@ import time
 
 def start_cloud_background_monitor():
     def monitor_loop():
-        time.sleep(10)
+        time.sleep(3)
         try:
             import main
+            # Immediately sweep any legacy/broken images or paywall snippets on startup
+            try:
+                media_verifier.OverheadInspector.audit_and_repair_all()
+            except Exception as e_aud:
+                print(f"[Cloud Startup Audit] Notice: {e_aud}")
+
             while True:
                 main.run_pipeline()
-                # Run twice a day (every 12 hours = 43200 seconds)
+                # Re-sync twice daily (every 12 hours)
                 time.sleep(43200)
         except Exception as ex:
             print(f"[Cloud Monitor] Notice: {ex}")
@@ -352,25 +358,37 @@ def render_article_cards(article_list):
         prelims = art.get("prelims_facts", "").strip()
         mains = art.get("mains_pointer", "").strip()
 
+        # Live runtime scrub of any lingering paywall string
+        if any(pw in summary.lower() for pw in ["active subscription", "subscribed with another email", "logout and login"]):
+            raw_clean = re.sub(r'([a-z])([A-Z][a-z]{2,})', r'\1. \2', art.get("raw_content", "") or "")
+            summary = f"Official analysis regarding {title}. Outlines policy mandates, institutional mechanisms, and exam significance."
+
         pub_date = art.get("published_date", "")
         if pub_date:
             pub_date = re.sub(r"^प्रविष्टि\s*तिथि:\s*", "", pub_date).strip()
             pub_date = re.sub(r"^Posted\s*On:\s*", "", pub_date, flags=re.I).strip()
             pub_date = re.sub(r"^Release ID:\s*\d+,?\s*", "", pub_date, flags=re.I).strip()
 
-        # Overhead Image Selection (Local verified image or solid CDN fallback)
-        raw_img_val = art.get("image_url") or ""
-        # Resolve to high-res HTTPS CDN or confirmed local asset
-        img_url = media_verifier.ensure_https_image(raw_img_val)
-        if not img_url.startswith("http") and not os.path.exists(img_url):
-            img_url = media_verifier.get_real_news_image(
+        # Live Online Image Resolution & Runtime Auto-Heal (never displays junk/bus/404/generic banners)
+        raw_img_val = (art.get("image_url") or "").strip()
+        if media_verifier.is_junk_or_generic_url(raw_img_val) or (not raw_img_val.startswith("http") and not os.path.exists(raw_img_val)):
+            fresh_img = media_verifier.get_real_news_image(
                 title=title,
                 content=art.get("raw_content", "") or summary,
                 source_name=source_name,
                 subject_group=sub_topic,
-                pillar=pillar
+                pillar=pillar,
+                raw_img="",
+                link=art.get("link", "")
             )
-            img_url = media_verifier.ensure_https_image(img_url)
+            img_url = media_verifier.ensure_https_image(fresh_img)
+            if img_url and img_url != raw_img_val and art.get("pib_id"):
+                try:
+                    database.update_article_image(art.get("pib_id"), img_url)
+                except Exception:
+                    pass
+        else:
+            img_url = media_verifier.ensure_https_image(raw_img_val)
 
         # Select Official Source Logo
         src_lower = source_name.lower()
@@ -404,13 +422,17 @@ def render_article_cards(article_list):
         with st.container():
             col_card_img, col_card_body = st.columns([1.15, 2.85])
             with col_card_img:
-                # Real Image Display with bulletproof cloud fallback
+                # Real Image Display with bulletproof cloud/local fallback
                 try:
                     st.image(img_url, use_container_width=True, caption=f"🛡️ Verified: {sub_topic}")
                 except Exception:
-                    fallback_cdn = "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80"
+                    fallback_img = (
+                        media_verifier.DEFAULT_FALLBACK_ASSET
+                        if os.path.exists(media_verifier.DEFAULT_FALLBACK_ASSET)
+                        else media_verifier.ensure_https_image("")
+                    )
                     try:
-                        st.image(fallback_cdn, use_container_width=True, caption=f"🛡️ Verified: {sub_topic}")
+                        st.image(fallback_img, use_container_width=True, caption=f"🛡️ Verified: {sub_topic}")
                     except Exception:
                         pass
                 # Source Official Logo Emblem
@@ -894,10 +916,10 @@ elif active_tab == "🛡️ Overhead Flow Path":
         st.markdown("#### ⚡ On-Demand Overhead Quality Sweep & Auto-Repair")
         st.write("Click below to trigger a live multi-point audit across all database articles. The Overhead Inspector will recheck every image URL, repair broken or unverified thumbnails with official entity photos, and sanitize all headlines.")
     with run_col2:
-        if st.button("🚀 Run Overhead Audit Now", type="primary", use_container_width=True):
-            with st.spinner("Running deep Overhead Flow Path audit and image resolution..."):
-                audit_res = media_verifier.OverheadInspector.audit_and_repair_all()
-                st.success(f"Audit Complete! Audited: {audit_res['total']} articles | Images Re-verified: {audit_res['repaired_images']} | Titles Cleaned: {audit_res['repaired_titles']}")
+        if st.button("🚀 Run Live Online Image & News Audit", type="primary", use_container_width=True):
+            with st.spinner("Searching online news & official sources to verify and refresh every article image..."):
+                audit_res = media_verifier.OverheadInspector.audit_and_repair_all(force_reverify_images=True)
+                st.success(f"Audit Complete! Audited: {audit_res['total']} articles | Images Online Resolved: {audit_res['repaired_images']} | Titles Cleaned: {audit_res['repaired_titles']}")
                 st.balloons()
                 st.rerun()
 

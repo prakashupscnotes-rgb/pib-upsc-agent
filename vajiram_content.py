@@ -30,7 +30,7 @@ FEATURED_HERO_CARDS = [
         "title": "KN-23 Tactical Ballistic Missile",
         "category": "Defence & International Security",
         "gs_paper": "GS-3",
-        "image_url": "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Agni_Missile_%28DRDO%2C_Dighi%2C_Pune%2C_India_%29_%283%29.jpg",
         "summary": "Solid-fuel quasi-ballistic missile capable of flying on a depressed trajectory with terminal maneuverability to evade regional missile defense shields.",
         "prelims": "• Estimated range: 450 to 600 km.\\n• Quasi-ballistic trajectory similar to the Russian Iskander-M and Indian Pralay missile.",
         "mains": "Proliferation of short-range ballistic missiles (SRBMs) and implications for regional deterrence."
@@ -39,7 +39,7 @@ FEATURED_HERO_CARDS = [
         "title": "INS Vindhyagiri (Project 17A Stealth Frigate)",
         "category": "Defence & Indigenisation",
         "gs_paper": "GS-3",
-        "image_url": "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80",
+        "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/INS_Vikrant_%28R11%29_with_a_Sea_King_helicopter_during_Indo-Pakistani_war_of_1971.jpg/960px-INS_Vikrant_%28R11%29_with_a_Sea_King_helicopter_during_Indo-Pakistani_war_of_1971.jpg",
         "summary": "Sixth stealth guided-missile frigate constructed under Project 17A by Garden Reach Shipbuilders & Engineers (GRSE), named after the Karnataka mountain range.",
         "prelims": "• Equipped with BrahMos supersonic cruise missiles & Barak-8 SAM.\\n• Named after Vindhyagiri peak in Shravanabelagola, Karnataka.",
         "mains": "Atmanirbhar Bharat in naval defence production, blue-water capability, and Indo-Pacific maritime readiness."
@@ -56,33 +56,9 @@ FEATURED_HERO_CARDS = [
 ]
 
 def get_article_thumbnail(title: str, content: str = "", subject: str = "", pillar: str = "") -> str:
-    """Intelligently returns a high-quality educational image matching the article topic."""
-    text = f"{title} {content} {subject} {pillar}".lower()
-
-    if any(k in text for k in ["naval", "navy", "maritime", "frigate", "warship", "submarine", "coast guard", "ezhimala", "fleet"]):
-        return "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["missile", "defence", "drdo", "army", "air force", "weapon", "radar", "artillery"]):
-        return "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["island", "iwo jima", "red sea", "bab-el-mandeb", "strait", "ocean", "sea", "port", "shipping"]):
-        return "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["parliament", "mavalankar", "constitution", "speaker", "lok sabha", "rajya sabha", "election", "commission", "nhrc", "court", "judge"]):
-        return "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["tiger", "elephant", "leopard", "wildlife", "animal", "sanctuary", "national park", "forest", "species", "biodiversity"]):
-        return "https://images.unsplash.com/photo-1561731216-c3a4d99437d5?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["tuna", "fish", "marine", "iccat", "ocean", "aquatic", "dolphin", "turtle"]):
-        return "https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["space", "isro", "rocket", "satellite", "gaganyaan", "nasa", "moon", "lunar", "orbit"]):
-        return "https://images.unsplash.com/photo-1541185933-ef5d8ed016c2?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["health", "hospital", "patient", "disease", "nimhans", "tb", "tuberculosis", "medical", "doctor"]):
-        return "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["trade", "export", "import", "economy", "gdp", "market access", "usd", "tax", "gst", "cbic", "finance", "rbi"]):
-        return "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["karnataka", "chikkamagaluru", "bengaluru", "mullayanagiri", "western ghats", "kea"]):
-        return "https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=800&q=80"
-    if any(k in text for k in ["slavery", "social justice", "women", "girl", "child", "welfare", "empowerment", "ambedkar"]):
-        return "https://images.unsplash.com/photo-1532629345422-7515f3d16bb6?auto=format&fit=crop&w=800&q=80"
-
-    return "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=800&q=80"
+    """Delegates thumbnail selection to the live online media_verifier pipeline."""
+    import media_verifier
+    return media_verifier.get_real_news_image(title=title, content=content, subject_group=subject, pillar=pillar)
 
 
 SPECIES_IN_NEWS = [

@@ -167,6 +167,13 @@ class UPSCNewsAgent:
             gs_paper = "GS-2"
             subject_group = "Polity & Governance"
 
+        # Check for Core Constitutional Polity before generic committee keywords
+        elif self._has_keyword(text, ["lok sabha", "rajya sabha", "delimitation", "constituency", "constituencies", "supreme court", "high court", "constitution", "parliament", "election commission"]):
+            main_pillar = "National"
+            gs_paper = "GS-2"
+            subject_group = "Polity & Governance"
+            sub_topic = "Polity"
+
         # Check for International Affairs
         elif self._has_keyword(text, ["iora", "bilateral", "treaty", "foreign ministers", "summit", "ambassador", "multilateral", "un", "asean", "g20", "quad", "brics", "diplomatic", "mahasagar", "sagar", "wto", "who", "imf", "world bank"]):
             main_pillar = "International"
@@ -247,15 +254,15 @@ class UPSCNewsAgent:
                 subject_group = "Polity & Governance"
                 sub_topic = "Polity"
 
-        # 3. Clean Title & Ministry (Guarantee 100% English, proper casing, and no broken punctuation)
+        # 3. Clean Title & Ministry (Guarantee 100% English, preserve acronyms/decimals like NAVYA 2.0, Rs. 2.38 Cr, Dr.)
         latin_letters = re.findall(r'[a-zA-Z]', title)
-        if len(latin_letters) >= 15 and title.strip() not in ['2026', ', ;', '()']:
+        if len(latin_letters) >= 4 and title.strip() not in ['2026', ', ;', '()', 'Untitled']:
             clean_title = re.sub(r"[\u0900-\u0d7f]", "", title).strip()
         else:
-            # Extract first substantive sentence from content
+            # Extract first substantive sentence from content (avoiding breaking at Dr., 2.0, Rs.)
             lines = [l.strip() for l in content.split('\n') if len(re.findall(r'[a-zA-Z]', l)) > 15]
             if lines:
-                first_sent = re.split(r'\.|\n', lines[0])[0].strip()
+                first_sent = re.split(r'(?<!Dr)(?<!Mr)(?<!Ms)(?<!Rs)(?<!No)(?<!St)(?<!\d)\.(?!\d)\s+|\n', lines[0])[0].strip()
                 clean_title = first_sent
             else:
                 clean_title = "Government Policy & Current Affairs Update"
@@ -264,7 +271,7 @@ class UPSCNewsAgent:
         if clean_title.isupper() and len(clean_title) > 20:
             words = clean_title.split()
             res_words = []
-            acronyms = {'PIB', 'UPSC', 'KEA', 'IORA', 'ISRO', 'DRDO', 'RBI', 'NHRC', 'UN', 'WTO', 'WHO', 'IMF', 'SC', 'ST', 'CBIC', 'NFRA', 'ISAM', 'PMKSY', 'IITF', 'IIT', 'WDC'}
+            acronyms = {'PIB', 'UPSC', 'KEA', 'IORA', 'ISRO', 'DRDO', 'RBI', 'NHRC', 'UN', 'WTO', 'WHO', 'IMF', 'SC', 'ST', 'CBIC', 'NFRA', 'ISAM', 'PMKSY', 'IITF', 'IIT', 'WDC', 'NAVYA', 'IICA', 'AIIMS'}
             for w in words:
                 w_strip = re.sub(r'[^a-zA-Z0-9]', '', w)
                 if w_strip.upper() in acronyms:
@@ -274,15 +281,18 @@ class UPSCNewsAgent:
             clean_title = ' '.join(res_words)
 
         clean_title = re.sub(r"[\u0900-\u0d7f]", "", clean_title).strip()
-        clean_title = re.sub(r'^[,\s;:–—\(\)\'\"]+|[,\s;:–—\(\)\'\"]+$', '', clean_title).strip()[:130]
+        clean_title = re.sub(r'^[,\s;:–—\(\)\'\"]+|[,\s;:–—\(\)\'\"]+$', '', clean_title).strip()[:160]
 
         clean_ministry = re.sub(r"[\u0900-\u0d7f]", "", ministry).strip()
         if len(re.findall(r'[a-zA-Z]', clean_ministry)) < 4:
             clean_ministry = "Government of India"
         clean_ministry = re.sub(r'^[,\s;:–—\(\)\'\"]+|[,\s;:–—\(\)\'\"]+$', '', clean_ministry).strip()
 
-        # 4. Generate High-Yield 60-80 Word Summary
+        # 4. Generate High-Yield 60-80 Word Summary (strip any paywall/Devanagari artifacts)
         clean_content = re.sub(r"[\u0900-\u0d7f]", "", content).strip()
+        for pw in ["you don't have any active subscription", "you don’t have any active subscription", "subscribed with another email", "logout and login with that one"]:
+            clean_content = re.sub(re.escape(pw) + r"[^\n.!?]*[.!?]?", "", clean_content, flags=re.I)
+        clean_content = re.sub(r'([a-z])([A-Z][a-z]{2,})', r'\1. \2', clean_content)
         paragraphs = [p.strip() for p in clean_content.split("\n\n") if len(p.strip()) > 35]
 
         summary_sentences = []

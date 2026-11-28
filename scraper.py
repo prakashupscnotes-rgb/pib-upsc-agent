@@ -73,18 +73,39 @@ def extract_media_from_xml_node(item_elem) -> str:
         return m.group(1).strip()
     return ""
 
+GENERIC_IMG_BLACKLIST = [
+    "logo", "icon", "blank", "spacer", "placeholder", "avatar",
+    "editorialleadimg", "specificdocs/photo/", "favicon", "sprite",
+    "default-image", "default_img", "default_thumbnail",
+    "theme/images/og-image", "thehindu.com/theme/", "1x1"
+]
+
+PAYWALL_NOISE = [
+    "you don't have any active subscription",
+    "you don’t have any active subscription",
+    "subscribed with another email",
+    "logout and login with that one",
+    "subscribe now to read",
+    "already a subscriber? sign in"
+]
+
+def clean_paywall_and_whitespace(text: str) -> str:
+    """Removes paywall nag banners and collapses abnormal spacing safely."""
+    if not text:
+        return ""
+    for noise in PAYWALL_NOISE:
+        text = re.sub(re.escape(noise) + r"[^\n.!?]*[.!?]?", "", text, flags=re.IGNORECASE)
+    # Fix missing spaces between lowercase+Uppercase from stripped HTML tags (e.g., HealthAyush -> Health. Ayush)
+    text = re.sub(r'([a-z])([A-Z][a-z]{2,})', r'\1. \2', text)
+    text = re.sub(r'[ \t]+', ' ', text)
+    return text.strip()
+
 def extract_media_from_soup(soup, base_url: str) -> str:
-    """Extracts og:image, twitter:image, or real content photos from article HTML."""
+    """Extracts authentic event/newsroom photographs (og:image, twitter:image, userfiles) while skipping generic banners/logos."""
     if not soup:
         return ""
-    # 1. Meta OpenGraph or Twitter Image
-    og_img = soup.find("meta", property="og:image") or soup.find("meta", attrs={"name": "twitter:image"})
-    if og_img and og_img.get("content"):
-        candidate = og_img.get("content").strip()
-        if candidate.startswith("http") and not any(x in candidate.lower() for x in ["logo", "icon", "blank", "spacer", "placeholder"]):
-            return candidate
 
-    # 2. Content Body Images (PIB WriteReadData photos, PM India uploads, etc.)
+    # 1. Check Content Body Photos FIRST for PIB (prefer userfiles/image over generic specificdocs stamps)
     body_elem = soup.find("div", class_=re.compile(r"innertrans|release-text|content-area|article-body|story-body", re.IGNORECASE))
     if not body_elem:
         body_elem = soup.find("article") or soup
@@ -95,9 +116,33 @@ def extract_media_from_soup(soup, base_url: str) -> str:
             continue
         full_src = urllib.parse.urljoin(base_url, src)
         src_lower = full_src.lower()
-        if any(skip in src_lower for skip in ["logo", "icon", "arrow", "banner", "btn", "spacer", "flag", "facebook", "twitter", "social"]):
+        if any(skip in src_lower for skip in GENERIC_IMG_BLACKLIST + ["arrow", "banner", "btn", "flag", "facebook", "twitter", "social"]):
             continue
-        if any(ok in src_lower for ok in ["writereaddata", "photo", "upload", "wp-content", "image", "media", ".jpg", ".jpeg", ".png"]):
+        if any(ok in src_lower for ok in ["userfiles/image", "writereaddata/userfiles", "alternates/landscape", "wp-content/uploads"]):
+            return full_src
+
+    # 2. Meta OpenGraph or Twitter Image
+    for meta_tag in [
+        soup.find("meta", property="og:image"),
+        soup.find("meta", attrs={"name": "twitter:image"}),
+        soup.find("meta", property="twitter:image"),
+    ]:
+        if meta_tag and meta_tag.get("content"):
+            candidate = urllib.parse.urljoin(base_url, meta_tag.get("content").strip())
+            cand_l = candidate.lower()
+            if candidate.startswith("http") and not any(x in cand_l for x in GENERIC_IMG_BLACKLIST):
+                return candidate
+
+    # 3. Remaining Article Body Photos
+    for img in body_elem.find_all("img"):
+        src = img.get("src") or img.get("data-src") or ""
+        if not src:
+            continue
+        full_src = urllib.parse.urljoin(base_url, src)
+        src_lower = full_src.lower()
+        if any(skip in src_lower for skip in GENERIC_IMG_BLACKLIST + ["arrow", "banner", "btn", "flag", "facebook", "twitter", "social", ".svg"]):
+            continue
+        if any(ok in src_lower for ok in ["photo", "upload", "wp-content", "image", "media", ".jpg", ".jpeg", ".png", ".webp"]):
             return full_src
 
     return ""
@@ -256,7 +301,7 @@ class PIBScraper:
                 h3_elem = soup.find("h3")
                 subhead = h3_elem.get_text(strip=True) if h3_elem else ""
 
-                # Extract Body Paragraphs
+                # Extract Body Paragraphs (join tags cleanly with spaces)
                 body_elem = soup.find("div", class_=re.compile(r"innertrans|release-text|content-area", re.IGNORECASE))
                 if not body_elem:
                     body_elem = soup.find("article") or soup.find("main")
@@ -264,14 +309,14 @@ class PIBScraper:
                 if body_elem:
                     for unwanted in body_elem(["script", "style", "nav", "footer", "form"]):
                         unwanted.decompose()
-                    paragraphs = [p.get_text(strip=True) for p in body_elem.find_all(["p", "li"])]
+                    paragraphs = [clean_paywall_and_whitespace(p.get_text(" ", strip=True)) for p in body_elem.find_all(["p", "li"])]
                     valid_p = [p for p in paragraphs if len(p) > 25]
                 else:
-                    paragraphs = [p.get_text(strip=True) for p in soup.find_all("p")]
+                    paragraphs = [clean_paywall_and_whitespace(p.get_text(" ", strip=True)) for p in soup.find_all("p")]
                     valid_p = [p for p in paragraphs if len(p) > 30]
 
                 if subhead and len(subhead) > 20:
-                    valid_p.insert(0, subhead)
+                    valid_p.insert(0, clean_paywall_and_whitespace(subhead))
 
                 result["content"] = "\n\n".join(valid_p)
 
@@ -416,6 +461,46 @@ class PIBScraper:
 
         return updates
 
+    def enrich_news_page(self, link: str, existing_img: str = "", existing_desc: str = "") -> Dict[str, str]:
+        """Visits a newspaper/state news URL to extract og:image and clean non-paywall og:description."""
+        clean_desc = clean_paywall_and_whitespace(existing_desc)
+        img_out = existing_img or ""
+        if img_out and any(b in img_out.lower() for b in GENERIC_IMG_BLACKLIST):
+            img_out = ""
+
+        if link and link.startswith("http") and THIRD_PARTY_SCRAPER_AVAILABLE:
+            html = self._make_request(link)
+            if html:
+                try:
+                    soup = BeautifulSoup(html, "html.parser")
+                    page_img = extract_media_from_soup(soup, link)
+                    if page_img:
+                        img_out = page_img
+
+                    # Extract clean og:description / meta description (beats Hindu subscription paywall banners!)
+                    meta_desc = (
+                        soup.find("meta", property="og:description")
+                        or soup.find("meta", attrs={"name": "description"})
+                    )
+                    meta_text = clean_paywall_and_whitespace(meta_desc.get("content", "")) if meta_desc else ""
+
+                    # Try non-paywall article paragraphs too
+                    paras = []
+                    for p in soup.find_all("p"):
+                        txt = clean_paywall_and_whitespace(p.get_text(" ", strip=True))
+                        if len(txt) > 45 and not any(pw in txt.lower() for pw in PAYWALL_NOISE):
+                            paras.append(txt)
+                    body_text = "\n\n".join(paras[:6])
+
+                    if meta_text and (not clean_desc or len(clean_desc) < 40 or any(pw in existing_desc.lower() for pw in PAYWALL_NOISE)):
+                        clean_desc = f"{meta_text}\n\n{body_text}".strip() if body_text else meta_text
+                    elif body_text and len(body_text) > len(clean_desc):
+                        clean_desc = body_text
+                except Exception as e:
+                    print(f"[Scraper] Page enrich notice for {link}: {e}")
+
+        return {"image_url": img_out, "content": clean_desc}
+
     def fetch_karnataka_news(self, limit: int = 4) -> List[Dict]:
         """Fetches Karnataka state specific government policies, acts, and developments with authentic photos."""
         karnataka_items = []
@@ -434,7 +519,8 @@ class PIBScraper:
                         pub_date = (item.findtext("pubDate") or "").strip()
                         desc = (item.findtext("description") or "").strip()
                         clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
-                        img_url = extract_media_from_xml_node(item)
+                        rss_img = extract_media_from_xml_node(item)
+                        enriched = self.enrich_news_page(link, rss_img, clean_desc)
                         item_id = f"KAR_{abs(hash(link)) % 1000000}"
 
                         karnataka_items.append({
@@ -443,9 +529,9 @@ class PIBScraper:
                             "ministry": "Government of Karnataka",
                             "link": link,
                             "published_date": clean_date_string(pub_date),
-                            "content": clean_desc or title,
+                            "content": enriched["content"] or title,
                             "source_name": "Karnataka State News",
-                            "image_url": img_url
+                            "image_url": enriched["image_url"]
                         })
                         count += 1
                         if count >= limit:
@@ -484,7 +570,8 @@ class PIBScraper:
                     pub_date = (item.findtext("pubDate") or "").strip()
                     desc = (item.findtext("description") or "").strip()
                     clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
-                    img_url = extract_media_from_xml_node(item)
+                    rss_img = extract_media_from_xml_node(item)
+                    enriched = self.enrich_news_page(link, rss_img, clean_desc)
                     item_id = f"NEWS_{abs(hash(link)) % 1000000}"
 
                     newspaper_items.append({
@@ -493,9 +580,9 @@ class PIBScraper:
                         "ministry": f"National Press ({source_label})",
                         "link": link,
                         "published_date": clean_date_string(pub_date),
-                        "content": clean_desc or title,
+                        "content": enriched["content"] or title,
                         "source_name": source_label,
-                        "image_url": img_url
+                        "image_url": enriched["image_url"]
                     })
                     count += 1
                     if count >= per_feed:

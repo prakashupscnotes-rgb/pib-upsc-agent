@@ -9,6 +9,17 @@ Interactive Google Maps-like Geographic Atlas for You to UPSC:
 """
 
 import json
+import media_verifier
+
+_EXTRA_MAP_HTTPS = {
+    "static/species/bengal_tiger.jpg": "https://images.unsplash.com/photo-1561731216-c3a4d99437d5?auto=format&fit=crop&w=800&q=80",
+    "static/species/olive_ridley.jpg": "https://images.unsplash.com/photo-1518467166778-b88f373ffec7?auto=format&fit=crop&w=800&q=80",
+}
+
+def _resolve_map_img(path: str) -> str:
+    if path in _EXTRA_MAP_HTTPS:
+        return _EXTRA_MAP_HTTPS[path]
+    return media_verifier.LOCAL_TO_CDN_MAP.get(path, media_verifier.ensure_https_image(path))
 
 def get_interactive_map_html() -> str:
     # 1. Karnataka Dynamic River Paths with coordinates
@@ -221,6 +232,12 @@ def get_interactive_map_html() -> str:
         {"name": "Davanagere", "hq": "Davanagere", "lat": 14.4644, "lon": 75.9218, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Manchester of Karnataka textile hub. Central geographic location on NH-48. Bhadra reservoir canal network irrigates Davanagere plains."},
         {"name": "Chitradurga", "hq": "Chitradurga", "lat": 14.2251, "lon": 76.3980, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "Challakere Science City (ISRO, DRDO Aeronautical Test Range ATR, BARC, IISc campus). Kallina Kote (Stone Fortress) of Onake Obavva."}
     ]
+
+    # Resolve relative local paths inside Leaflet iframe to real verified HTTPS URLs
+    for d in dams_data:
+        d["image"] = _resolve_map_img(d["image"])
+    for dt in districts_data:
+        dt["img"] = _resolve_map_img(dt["img"])
 
     # Convert to JSON for JS Leaflet map
     rivers_json = json.dumps(rivers_data)
