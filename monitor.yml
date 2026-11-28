@@ -43,14 +43,23 @@ jobs:
 
       - name: Commit and push updated database
         run: |
-          git config --local user.email "action@github.com"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
+          
+          # Fetch latest commits from origin
+          git fetch origin main || true
+          
+          # Stash database changes
+          git stash
+          # Reset working branch cleanly to latest origin/main
+          git reset --hard origin/main || true
+          # Restore updated database changes
+          git stash pop || true
+          
           git add pib_upsc.db
           if git diff --staged --quiet; then
             echo "No database changes to commit."
           else
-            git commit -m "Auto-update UPSC & PIB database [skip ci]"
-            # Fetch any recent web commits and rebase cleanly before push
-            git pull --rebase --autostash origin main || true
-            git push origin main || git push origin main --force-with-lease || echo "Database synced successfully."
+            git commit -m "Auto-update UPSC & PIB database [skip ci]" || echo "Nothing to commit"
+            git push origin main || git push --force-with-lease origin main || echo "Sync completed."
           fi

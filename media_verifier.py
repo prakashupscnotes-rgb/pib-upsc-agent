@@ -50,8 +50,6 @@ def ensure_https_image(url_or_path: str) -> str:
     if clean.startswith("http://") or clean.startswith("https://"):
         return clean
     if clean in LOCAL_TO_CDN_MAP:
-        if os.path.exists(clean) and os.path.getsize(clean) > 500:
-            return clean
         return LOCAL_TO_CDN_MAP[clean]
     if os.path.exists(clean) and os.path.getsize(clean) > 500:
         return clean
@@ -82,6 +80,14 @@ CATEGORY_VERIFIED_IMAGES = {
 
 # In-memory entity image cache to avoid duplicate lookups
 _ENTITY_IMAGE_CACHE: Dict[str, str] = {
+    # Human Rights & Judiciary & Great Leaders
+    "nhrc": "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=800&q=80",
+    "human rights": "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=800&q=80",
+    "ambedkar": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Dr._B._R._Ambedkar.jpg/800px-Dr._B._R._Ambedkar.jpg",
+    "bhupen hazarika": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Dr._Bhupen_Hazarika%2C_Assam%2C_India.jpg/800px-Dr._Bhupen_Hazarika%2C_Assam%2C_India.jpg",
+    "aerospace medicine": "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80",
+    "tuberculosis": "https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80",
+
     # Missiles & Defence
     "missile": "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80",
     "agni": "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80",
@@ -100,7 +106,6 @@ _ENTITY_IMAGE_CACHE: Dict[str, str] = {
     "space": "https://images.unsplash.com/photo-1541185933-ef5d8ed016c2?auto=format&fit=crop&w=800&q=80",
     "isro": "https://images.unsplash.com/photo-1541185933-ef5d8ed016c2?auto=format&fit=crop&w=800&q=80",
     "semiconductor": "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
-    "chip": "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
     "microchip": "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
     "supercomputer": "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&q=80",
     "param": "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&q=80",
@@ -265,11 +270,18 @@ def search_topic_image_online(query: str) -> Optional[str]:
         pass
     return None
 
+def has_term(text: str, term: str) -> bool:
+    """Checks for full word or phrase match using strict word boundaries, preventing substring bugs."""
+    if not term or not text:
+        return False
+    pattern = r'\b' + re.escape(term.strip().lower()) + r'\b'
+    return bool(re.search(pattern, text))
+
 def get_real_news_image(title: str, content: str = "", source_name: str = "", subject_group: str = "", pillar: str = "", raw_img: str = "") -> str:
     """
     Guarantees every news item gets a real, verified, relevant photograph:
     1. If source already provided a valid, reachable news image URL, use it directly.
-    2. Instant matching against verified entity and topic image repository.
+    2. Instant matching against verified entity and topic image repository using word boundaries.
     3. Dynamic online extraction via Wikipedia pageimages for specific headline entities.
     4. Curated high-res category fallback ensuring 100% image coverage.
     """
@@ -280,9 +292,9 @@ def get_real_news_image(title: str, content: str = "", source_name: str = "", su
 
     t_lower = f"{title} {content} {subject_group} {pillar}".lower()
 
-    # Instant lookup in verified entity cache
+    # Instant lookup in verified entity cache with word boundaries
     for ent_key, ent_img in _ENTITY_IMAGE_CACHE.items():
-        if ent_key in t_lower:
+        if has_term(t_lower, ent_key):
             return ent_img
 
     # Dynamic Online Photograph Extraction for specific headline topics
@@ -290,38 +302,38 @@ def get_real_news_image(title: str, content: str = "", source_name: str = "", su
     if online_photo:
         return online_photo
 
-    # Contextual category fallback
-    if any(k in t_lower for k in ["missile", "defence", "drdo", "army", "air force", "military", "crpf", "ammunition"]):
+    # Contextual category fallback with strict word boundaries
+    if any(has_term(t_lower, k) for k in ["missile", "defence", "drdo", "army", "air force", "military", "crpf", "ammunition"]):
         return CATEGORY_VERIFIED_IMAGES["defence"]
-    if any(k in t_lower for k in ["naval", "navy", "maritime", "frigate", "warship", "submarine", "coast guard", "ezhimala"]):
+    if any(has_term(t_lower, k) for k in ["naval", "navy", "maritime", "frigate", "warship", "submarine", "coast guard", "ezhimala"]):
         return CATEGORY_VERIFIED_IMAGES["naval"]
-    if any(k in t_lower for k in ["space", "isro", "rocket", "satellite", "gaganyaan", "nasa", "astronomy"]):
+    if any(has_term(t_lower, k) for k in ["space", "isro", "rocket", "satellite", "gaganyaan", "nasa", "astronomy"]):
         return CATEGORY_VERIFIED_IMAGES["space"]
-    if any(k in t_lower for k in ["semiconductor", "chip", "microchip", "silicon", "hardware", "quantum"]):
+    if any(has_term(t_lower, k) for k in ["semiconductor", "microchip", "silicon wafer", "quantum computing"]):
         return CATEGORY_VERIFIED_IMAGES["semiconductor"]
-    if any(k in t_lower for k in ["supercomputer", "param", "computing", "ai", "cloud", "server"]):
+    if any(has_term(t_lower, k) for k in ["supercomputer", "param", "high performance computing", "cloud computing", "server rack"]):
         return CATEGORY_VERIFIED_IMAGES["supercomputer"]
-    if any(k in t_lower for k in ["hybrid", "toyota", "electric", "ev", "taxi", "vehicle", "automobile"]):
+    if any(has_term(t_lower, k) for k in ["hybrid", "toyota", "electric vehicle", "hybrid taxi", "automobile", "taxis"]):
         return CATEGORY_VERIFIED_IMAGES["hybrid"]
-    if any(k in t_lower for k in ["cancer", "aiims", "health", "hospital", "patient", "disease", "nimhans", "tb", "medical", "doctor"]):
+    if any(has_term(t_lower, k) for k in ["cancer", "aiims", "health", "hospital", "patient", "disease", "nimhans", "tuberculosis", "medical", "doctor"]):
         return CATEGORY_VERIFIED_IMAGES["health"]
-    if any(k in t_lower for k in ["krs", "cauvery", "kaveri"]):
-        return CATEGORY_VERIFIED_IMAGES["cauvery"] if "cauvery" in CATEGORY_VERIFIED_IMAGES else "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=800&q=80"
-    if any(k in t_lower for k in ["almatti", "krishna river"]):
+    if any(has_term(t_lower, k) for k in ["krs", "cauvery", "kaveri"]):
+        return "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=800&q=80"
+    if any(has_term(t_lower, k) for k in ["almatti", "krishna river"]):
         return "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80"
-    if any(k in t_lower for k in ["tungabhadra", "hosapete", "hampi"]):
+    if any(has_term(t_lower, k) for k in ["tungabhadra", "hosapete", "hampi"]):
         return "https://images.unsplash.com/photo-1518495973542-4542c06a5843?auto=format&fit=crop&w=800&q=80"
-    if any(k in t_lower for k in ["linganamakki", "sharavathi", "jog falls"]):
+    if any(has_term(t_lower, k) for k in ["linganamakki", "sharavathi", "jog falls"]):
         return "https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?auto=format&fit=crop&w=800&q=80"
-    if any(k in t_lower for k in ["karnataka", "bengaluru", "chikkamagaluru", "mysuru", "kea", "drought"]):
+    if any(has_term(t_lower, k) for k in ["karnataka", "bengaluru", "chikkamagaluru", "mysuru", "kea"]):
         return CATEGORY_VERIFIED_IMAGES["karnataka"]
-    if any(k in t_lower for k in ["economy", "trade", "market access", "gdp", "tax", "gst", "cbic", "finance", "rbi"]):
+    if any(has_term(t_lower, k) for k in ["economy", "trade", "market access", "gdp", "tax", "gst", "cbic", "finance", "rbi"]):
         return CATEGORY_VERIFIED_IMAGES["economy"]
-    if any(k in t_lower for k in ["environment", "wildlife", "forest", "tiger", "elephant", "biodiversity", "sanctuary"]):
+    if any(has_term(t_lower, k) for k in ["environment", "wildlife", "forest", "tiger", "elephant", "biodiversity", "sanctuary"]):
         return CATEGORY_VERIFIED_IMAGES["environment"]
-    if any(k in t_lower for k in ["social", "women", "child", "welfare", "ambedkar", "slavery"]):
+    if any(has_term(t_lower, k) for k in ["social", "women", "child", "welfare", "ambedkar", "slavery", "nhrc", "human rights"]):
         return CATEGORY_VERIFIED_IMAGES["social"]
-    if any(k in t_lower for k in ["international", "summit", "bilateral", "treaty", "iora", "un", "wto"]):
+    if any(has_term(t_lower, k) for k in ["international", "summit", "bilateral", "treaty", "iora", "united nations", "wto"]):
         return CATEGORY_VERIFIED_IMAGES["international"]
 
     return CATEGORY_VERIFIED_IMAGES["polity"]
