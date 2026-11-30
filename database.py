@@ -1,12 +1,34 @@
 import sqlite3
+import re
 from datetime import datetime
 from typing import List, Dict, Optional, Any
 import config
 
 def get_connection():
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH, timeout=20.0)
     conn.row_factory = sqlite3.Row
     return conn
+
+def normalize_url(url: str) -> str:
+    """Normalizes article URLs to prevent duplicates across http/https, query params, or trailing slashes."""
+    if not url:
+        return ""
+    u = url.strip().lower()
+    if "pib.gov.in" in u:
+        m = re.search(r"prid=(\d+)", u)
+        if m:
+            return f"pib:{m.group(1)}"
+    u = re.sub(r"^https?://(www\.)?", "", u)
+    u = re.sub(r"[?#].*$", "", u).rstrip("/")
+    return u
+
+def normalize_title(title: str) -> str:
+    """Normalizes headline text to detect identical releases published on multiple feeds."""
+    if not title:
+        return ""
+    t = re.sub(r"[\u0900-\u0d7f]", "", title).lower()
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return t
 
 def init_db():
     conn = get_connection()
@@ -30,6 +52,17 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS pipeline_meta (
+            meta_key TEXT PRIMARY KEY,
+            meta_value TEXT
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS seen_registry (
+            seen_key TEXT PRIMARY KEY
+        )
+    """)
     # Add columns if upgrading existing database
     for col, col_type in [
         ("subject_group", "TEXT DEFAULT 'General'"),
@@ -47,6 +80,27 @@ def init_db():
     conn.commit()
     conn.close()
 
+def get_meta(key: str, default: str = "") -> str:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT meta_value FROM pipeline_meta WHERE meta_key = ?", (key,))
+    row = c.fetchone()
+    conn.close()
+    return row["meta_value"] if row else default
+
+def set_meta(key: str, value: str):
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO pipeline_meta (meta_key, meta_value) VALUES (?, ?) "
+        "ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value",
+        (key, str(value))
+    )
+    conn.commit()
+    conn.close()
+
 def is_article_processed(pib_id: str) -> bool:
     conn = get_connection()
     c = conn.cursor()
@@ -54,6 +108,111 @@ def is_article_processed(pib_id: str) -> bool:
     row = c.fetchone()
     conn.close()
     return row is not None
+
+def register_seen(pib_id: str, link: str = "", title: str = ""):
+    """Records raw RSS/PRID aliases (e.g., Hindi PRID before English redirect) so future cycles skip immediately."""
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    keys = [k for k in [pib_id, normalize_url(link), normalize_title(title)] if k and len(k) >= 3]
+    for k in keys:
+        c.execute("INSERT OR IGNORE INTO seen_registry (seen_key) VALUES (?)", (k,))
+    conn.commit()
+    conn.close()
+
+def is_article_duplicate(pib_id: str, link: str = "", title: str = "") -> bool:
+    """Checks seen_registry, PRID, canonical link, and normalized headline so published stories never repeat."""
+    conn = get_connection()
+    c = conn.cursor()
+    norm_u = normalize_url(link)
+    norm_t = normalize_title(title)
+
+    for k in [pib_id, norm_u, norm_t if len(norm_t) >= 12 else ""]:
+        if k:
+            try:
+                c.execute("SELECT 1 FROM seen_registry WHERE seen_key = ?", (k,))
+                if c.fetchone():
+                    conn.close()
+                    return True
+            except Exception:
+                pass
+
+    c.execute("SELECT 1 FROM articles WHERE pib_id = ?", (pib_id,))
+    if c.fetchone():
+        conn.close()
+        return True
+
+    if norm_u or (norm_t and len(norm_t) >= 12):
+        c.execute("SELECT link, title FROM articles")
+        for row in c.fetchall():
+            if norm_u and normalize_url(row["link"]) == norm_u:
+                conn.close()
+                return True
+            if norm_t and len(norm_t) >= 12 and normalize_title(row["title"]) == norm_t:
+                conn.close()
+                return True
+
+    conn.close()
+    return False
+
+def was_telegram_sent(pib_id: str, link: str = "", title: str = "") -> bool:
+    """Returns True if this article (by ID, canonical URL, or normalized title) was already broadcast."""
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT telegram_sent FROM articles WHERE pib_id = ?", (pib_id,))
+    r = c.fetchone()
+    if r and r["telegram_sent"] == 1:
+        conn.close()
+        return True
+
+    norm_u = normalize_url(link)
+    norm_t = normalize_title(title)
+    c.execute("SELECT link, title FROM articles WHERE telegram_sent = 1")
+    for row in c.fetchall():
+        if norm_u and normalize_url(row["link"]) == norm_u:
+            conn.close()
+            return True
+        if norm_t and len(norm_t) >= 12 and normalize_title(row["title"]) == norm_t:
+            conn.close()
+            return True
+
+    conn.close()
+    return False
+
+def deduplicate_all() -> int:
+    """Removes any duplicate rows by canonical URL or normalized headline, preserving telegram_sent flags."""
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT id, pib_id, link, title, telegram_sent FROM articles ORDER BY telegram_sent DESC, id ASC")
+    rows = c.fetchall()
+
+    seen_urls = set()
+    seen_titles = set()
+    to_delete = []
+
+    for r in rows:
+        nu = normalize_url(r["link"])
+        nt = normalize_title(r["title"])
+        is_dup = False
+        if nu and nu in seen_urls:
+            is_dup = True
+        if nt and len(nt) >= 12 and nt in seen_titles:
+            is_dup = True
+
+        if is_dup:
+            to_delete.append(r["id"])
+        else:
+            if nu:
+                seen_urls.add(nu)
+            if nt and len(nt) >= 12:
+                seen_titles.add(nt)
+
+    if to_delete:
+        placeholders = ",".join("?" for _ in to_delete)
+        c.execute(f"DELETE FROM articles WHERE id IN ({placeholders})", tuple(to_delete))
+        conn.commit()
+    conn.close()
+    return len(to_delete)
 
 def save_article(
     pib_id: str,
@@ -75,6 +234,16 @@ def save_article(
 ) -> int:
     conn = get_connection()
     c = conn.cursor()
+    # Prevent duplicate rows if canonical URL or normalized title already exists under another ID
+    norm_u = normalize_url(link)
+    norm_t = normalize_title(title)
+    c.execute("SELECT pib_id, link, title FROM articles")
+    for existing in c.fetchall():
+        if existing["pib_id"] == pib_id:
+            break
+        if (norm_u and normalize_url(existing["link"]) == norm_u) or (norm_t and len(norm_t) >= 12 and normalize_title(existing["title"]) == norm_t):
+            pib_id = existing["pib_id"]
+            break
     c.execute("""
         INSERT INTO articles (
             pib_id, title, ministry, link, raw_content,

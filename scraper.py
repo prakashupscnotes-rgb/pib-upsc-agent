@@ -1,7 +1,19 @@
 import re
+import hashlib
 import urllib.parse
 from typing import List, Dict, Optional
 import config
+
+def deterministic_id(prefix: str, unique_key: str) -> str:
+    """Generates a deterministic SHA-256 ID invariant across restarts (fixes PYTHONHASHSEED randomization)."""
+    raw = (unique_key or "").strip().lower()
+    if "pib.gov.in" in raw:
+        m = re.search(r"prid=(\d+)", raw)
+        if m:
+            return m.group(1)
+    norm = re.sub(r"[?#].*$", "", raw).rstrip("/") or raw
+    digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:10]
+    return f"{prefix}_{digest}"
 
 try:
     import requests
@@ -196,7 +208,7 @@ class PIBScraper:
                     img_url = extract_media_from_xml_node(item)
 
                     link = ensure_english_pib_url(link)
-                    prid = self.extract_prid_from_url(link) or str(abs(hash(title)))
+                    prid = self.extract_prid_from_url(link) or deterministic_id("PIB", title)
 
                     releases.append({
                         "pib_id": prid,
@@ -224,7 +236,7 @@ class PIBScraper:
                     desc = d_match.group(1).strip() if d_match else ""
 
                     link = ensure_english_pib_url(link)
-                    prid = self.extract_prid_from_url(link) or str(abs(hash(title)))
+                    prid = self.extract_prid_from_url(link) or deterministic_id("PIB", title)
                     releases.append({
                         "pib_id": prid,
                         "title": title,
@@ -375,7 +387,7 @@ class PIBScraper:
                 href = a.get("href", "")
                 if ("episode" in txt.lower() or "mann ki baat" in txt.lower()) and "news_updates" in href:
                     full_link = href if href.startswith("http") else "https://www.pmindia.gov.in" + href
-                    ep_id = f"MKB_{abs(hash(full_link)) % 1000000}"
+                    ep_id = deterministic_id("MKB", full_link)
                     
                     # Fetch episode full content & photograph
                     ep_html = self._make_request(full_link)
@@ -431,7 +443,7 @@ class PIBScraper:
                 if "/news_updates/" in href and len(txt) > 25 and href not in seen_links:
                     seen_links.add(href)
                     full_link = href if href.startswith("http") else "https://www.pmindia.gov.in" + href
-                    clean_id = f"PM_{abs(hash(full_link)) % 1000000}"
+                    clean_id = deterministic_id("PM", full_link)
 
                     # Quick fetch of article body & photograph
                     item_html = self._make_request(full_link)
@@ -521,7 +533,7 @@ class PIBScraper:
                         clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
                         rss_img = extract_media_from_xml_node(item)
                         enriched = self.enrich_news_page(link, rss_img, clean_desc)
-                        item_id = f"KAR_{abs(hash(link)) % 1000000}"
+                        item_id = deterministic_id("KAR", link or title)
 
                         karnataka_items.append({
                             "pib_id": item_id,
@@ -572,7 +584,7 @@ class PIBScraper:
                     clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
                     rss_img = extract_media_from_xml_node(item)
                     enriched = self.enrich_news_page(link, rss_img, clean_desc)
-                    item_id = f"NEWS_{abs(hash(link)) % 1000000}"
+                    item_id = deterministic_id("NEWS", link or title)
 
                     newspaper_items.append({
                         "pib_id": item_id,

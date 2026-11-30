@@ -1,4 +1,5 @@
 import time
+import threading
 from datetime import datetime
 import config
 import database
@@ -7,20 +8,34 @@ from agent import UPSCNewsAgent
 from telegram_notifier import TelegramNotifier
 import media_verifier
 
-def run_pipeline():
-    """
-    Executes one complete monitoring and analysis cycle:
-    1. Fetches latest releases from PIB RSS
-    2. Filters already processed articles
-    3. Runs Agentic AI for UPSC relevance, GS classification & summary
-    4. Saves to database
-    5. Sends instant push notification via Telegram with direct PIB link
-    """
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"\n[{timestamp}] --- Starting PIB UPSC Monitor Cycle ---")
+_PIPELINE_LOCK = threading.Lock()
 
+def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
+    """
+    Executes one complete monitoring and analysis cycle with strict deduplication:
+    1. Enforces thread lock + optional cooldown (prevents Render sleep/wake duplicate dumps)
+    2. Checks PRID, canonical URL, and normalized title BEFORE fetching & BEFORE broadcasting
+    3. Saves only genuinely new articles and sends Telegram alerts strictly once per news item
+    """
+    if not _PIPELINE_LOCK.acquire(blocking=False):
+        print("[Pipeline] Skipping overlapping cycle; another pipeline run is active.")
+        return {"skipped": True, "processed": 0, "relevant": 0}
+
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
         database.init_db()
+
+        if not force and cooldown_seconds > 0:
+            last_ts_raw = database.get_meta("last_pipeline_run_ts", "0")
+            try:
+                elapsed = time.time() - float(last_ts_raw)
+                if elapsed < cooldown_seconds:
+                    print(f"[{timestamp}] [Pipeline] Cooldown active ({int(elapsed)}s < {cooldown_seconds}s). Skipping duplicate cycle.")
+                    return {"skipped": True, "processed": 0, "relevant": 0}
+            except Exception:
+                pass
+
+        print(f"\n[{timestamp}] --- Starting PIB UPSC Monitor Cycle ---")
         scraper = PIBScraper()
         agent = UPSCNewsAgent()
         notifier = TelegramNotifier()
@@ -40,6 +55,8 @@ def run_pipeline():
 
         processed = 0
         relevant_found = 0
+        batch_seen_urls = set()
+        batch_seen_titles = set()
 
         for item in all_items:
             try:
@@ -48,9 +65,21 @@ def run_pipeline():
                 title = item["title"]
                 source_name = item.get("source_name", "PIB (Official)")
 
-                # Check if already processed
-                if database.is_article_processed(prid):
+                norm_u = database.normalize_url(link)
+                norm_t = database.normalize_title(title)
+
+                # In-batch deduplication (handles same story appearing in multiple RSS feeds)
+                if (norm_u and norm_u in batch_seen_urls) or (norm_t and len(norm_t) >= 12 and norm_t in batch_seen_titles):
                     continue
+
+                # Strict DB deduplication BEFORE heavy network/AI calls
+                if database.is_article_duplicate(prid, link, title):
+                    continue
+
+                if norm_u:
+                    batch_seen_urls.add(norm_u)
+                if norm_t and len(norm_t) >= 12:
+                    batch_seen_titles.add(norm_t)
 
                 print(f"\n[New Item ({source_name})] Processing: {title[:60]}...")
 
@@ -82,9 +111,12 @@ def run_pipeline():
                     actual_date = item.get("published_date", "")
                     raw_img_candidate = enriched.get("image_url") or raw_img_candidate
 
-                # Skip duplicate if switched English PRID was already ingested
-                if effective_prid != prid and database.is_article_processed(effective_prid):
+                # Skip duplicate if switched English PRID/URL/Title was already published
+                if database.is_article_duplicate(effective_prid, actual_link, resolved_title):
+                    database.register_seen(prid, link, title)
                     continue
+                raw_rss_prid = prid
+                raw_rss_link = link
                 prid = effective_prid
 
                 # 3. Agentic AI Evaluation (using English-resolved title!)
@@ -120,7 +152,13 @@ def run_pipeline():
                 verified_summary = overhead_check["short_summary"]
                 verified_image = overhead_check["image_url"]
 
-                # 5. Save to Database with Verified Image
+                # Final duplicate check on verified English headline before DB write & broadcast
+                if database.is_article_duplicate(prid, actual_link, verified_title):
+                    continue
+
+                already_sent = database.was_telegram_sent(prid, actual_link, verified_title)
+
+                # 5. Save to Database with Verified Image & Register Raw+Canonical Aliases
                 database.save_article(
                     pib_id=prid,
                     title=verified_title,
@@ -139,28 +177,30 @@ def run_pipeline():
                     source_name=source_name,
                     image_url=verified_image
                 )
+                database.register_seen(raw_rss_prid, raw_rss_link, title)
+                database.register_seen(prid, actual_link, verified_title)
 
                 if is_relevant:
                     relevant_found += 1
                     print(f"  -> ✅ RELEVANT: Tagged as {clean_gs} [{clean_subject}] | {verified_title[:50]}...")
 
-                    # 6. Send via Telegram Bot (100% English)
-                    article_payload = {
-                        "title": verified_title,
-                        "ministry": clean_ministry,
-                        "link": actual_link,
-                        "youtube_link": item.get("youtube_link", ""),
-                        "source_name": source_name,
-                        "main_pillar": pillar_candidate,
-                        "sub_topic": subtopic_candidate,
-                        "gs_paper": clean_gs,
-                        "subject_group": clean_subject,
-                        "short_summary": verified_summary,
-                        "prelims_facts": overhead_check["prelims_facts"],
-                        "mains_pointer": overhead_check["mains_pointer"],
-                        "image_url": verified_image
-                    }
-                    if notifier.is_configured():
+                    # 6. Send via Telegram Bot strictly ONCE per unique story
+                    if notifier.is_configured() and not already_sent:
+                        article_payload = {
+                            "title": verified_title,
+                            "ministry": clean_ministry,
+                            "link": actual_link,
+                            "youtube_link": item.get("youtube_link", ""),
+                            "source_name": source_name,
+                            "main_pillar": pillar_candidate,
+                            "sub_topic": subtopic_candidate,
+                            "gs_paper": clean_gs,
+                            "subject_group": clean_subject,
+                            "short_summary": verified_summary,
+                            "prelims_facts": overhead_check["prelims_facts"],
+                            "mains_pointer": overhead_check["mains_pointer"],
+                            "image_url": verified_image
+                        }
                         sent = notifier.send_article(article_payload)
                         if sent:
                             database.mark_telegram_sent(prid)
@@ -173,10 +213,14 @@ def run_pipeline():
                 continue
 
         print(f"[{timestamp}] Cycle Finished. Processed {processed} new releases ({relevant_found} marked relevant for UPSC).")
+        database.set_meta("last_pipeline_run_ts", str(time.time()))
 
-        # 7. Run Overhead Inspector periodic sweep across all DB articles
+        # 7. Deduplicate & Run Overhead Inspector sweep
         try:
-            print("[Overhead Inspector] Sweeping entire database for health & image verification...")
+            removed_dups = database.deduplicate_all()
+            if removed_dups:
+                print(f"[Dedup] Cleaned {removed_dups} duplicate item(s).")
+            print("[Overhead Inspector] Sweeping database for health & image verification...")
             media_verifier.OverheadInspector.audit_and_repair_all()
         except Exception as e_ovh:
             print(f"[Overhead Inspector] Sweep notice: {e_ovh}")
@@ -191,8 +235,13 @@ def run_pipeline():
         except Exception as e_sync:
             print(f"[AutoSync] Skip sync: {e_sync}")
 
+        return {"skipped": False, "processed": processed, "relevant": relevant_found}
+
     except Exception as pipe_err:
         print(f"[Pipeline] Execution cycle caught error: {pipe_err}")
+        return {"skipped": False, "error": str(pipe_err)}
+    finally:
+        _PIPELINE_LOCK.release()
 
 def main():
     database.init_db()

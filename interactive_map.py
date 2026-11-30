@@ -21,8 +21,8 @@ def _resolve_map_img(path: str) -> str:
         return _EXTRA_MAP_HTTPS[path]
     return media_verifier.LOCAL_TO_CDN_MAP.get(path, media_verifier.ensure_https_image(path))
 
-def get_interactive_map_html() -> str:
-    # 1. Karnataka Dynamic River Paths with coordinates
+def get_map_data() -> dict:
+    """Returns rivers, dams, and 31-district datasets with resolved HTTPS photos."""
     rivers_data = [
         {
             "name": "Cauvery (Kaveri) River",
@@ -239,10 +239,14 @@ def get_interactive_map_html() -> str:
     for dt in districts_data:
         dt["img"] = _resolve_map_img(dt["img"])
 
-    # Convert to JSON for JS Leaflet map
-    rivers_json = json.dumps(rivers_data)
-    dams_json = json.dumps(dams_data)
-    districts_json = json.dumps(districts_data)
+    return {"rivers": rivers_data, "dams": dams_data, "districts": districts_data}
+
+
+def get_interactive_map_html() -> str:
+    data = get_map_data()
+    rivers_json = json.dumps(data["rivers"])
+    dams_json = json.dumps(data["dams"])
+    districts_json = json.dumps(data["districts"])
 
     html_code = f"""
     <!DOCTYPE html>
