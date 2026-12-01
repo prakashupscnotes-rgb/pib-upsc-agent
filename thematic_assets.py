@@ -3,6 +3,8 @@ Thematic Vector Icons, Tab-Specific Custom SVG Cursors & Interactive Click Feedb
 for the "You to Upsc" Exam Portal.
 """
 
+import os
+import json
 import urllib.parse
 
 
@@ -379,6 +381,53 @@ def get_click_feedback_bridge_html(active_tab: str) -> str:
 </html>"""
 
 
+def resolve_launch_video_urls() -> tuple:
+    """
+    Resolves `(desktop_rel_or_url, mobile_rel_or_url)` cleanly across ALL deployment layouts:
+    1) Streamlit static serving (`app/static/videos/...`) when enabled & folder exists
+    2) Streamlit internal `media_file_mgr` (`/media/<hash>.mp4`) scanning `static/videos/`,
+       `videos/`, and repo root `.` — works cleanly even without `.streamlit/config.toml`!
+    3) Public GitHub Raw CDN fallback if no local MP4 copy exists.
+    """
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    static_enabled = False
+    try:
+        from streamlit import config as st_config
+        static_enabled = bool(st_config.get_option("server.enableStaticServing"))
+    except Exception:
+        static_enabled = False
+
+    def _resolve_one(fname: str, coord: str) -> str:
+        static_file = os.path.join(base_dir, "static", "videos", fname)
+        if static_enabled and os.path.exists(static_file):
+            return f"app/static/videos/{fname}"
+
+        for candidate in (
+            static_file,
+            os.path.join(base_dir, "videos", fname),
+            os.path.join(base_dir, fname),
+        ):
+            if os.path.exists(candidate):
+                try:
+                    from streamlit import runtime
+                    if runtime.exists():
+                        url = runtime.get_instance().media_file_mgr.add(
+                            candidate, "video/mp4", coordinates=coord
+                        )
+                        if url:
+                            return url
+                except Exception:
+                    pass
+                break
+
+        return f"https://raw.githubusercontent.com/prakashupscnotes-rgb/pib-upsc-agent/main/{fname}"
+
+    return (
+        _resolve_one("You_To_UPSC_no_emblem.mp4", "yt_intro_desktop"),
+        _resolve_one("You_To_UPSC_vertical.mp4", "yt_intro_mobile"),
+    )
+
+
 def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     """
     Injects a responsive full-viewport launch intro video overlay into the parent Streamlit
@@ -387,6 +436,9 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     `You_To_UPSC_vertical.mp4` in a 9:16 mobile vertical frame on phones/portrait viewports.
     """
     safe_nonce = (replay_nonce or "").replace('"', "").replace("'", "")
+    desktop_rel, mobile_rel = resolve_launch_video_urls()
+    desktop_rel_json = json.dumps(desktop_rel)
+    mobile_rel_json = json.dumps(mobile_rel)
     return f"""<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8" /></head>
@@ -412,8 +464,18 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
 
     var basePath = (pw.location.pathname || "/").replace(/\\/+$/, "");
-    var desktopSrc = pw.location.origin + basePath + "/app/static/videos/You_To_UPSC_no_emblem.mp4";
-    var mobileSrc = pw.location.origin + basePath + "/app/static/videos/You_To_UPSC_vertical.mp4";
+    function buildCandidates(relOrUrl, ghFname) {{
+        var rawCdn = "https://raw.githubusercontent.com/prakashupscnotes-rgb/pib-upsc-agent/main/" + ghFname;
+        if (/^https?:\\/\\//i.test(relOrUrl)) return [relOrUrl];
+        var cleanRel = String(relOrUrl || "").replace(/^\\/+/, "");
+        var list = [];
+        if (basePath) list.push(pw.location.origin + basePath + "/" + cleanRel);
+        list.push(pw.location.origin + "/" + cleanRel);
+        list.push(rawCdn);
+        return list;
+    }}
+    var desktopCandidates = buildCandidates({desktop_rel_json}, "You_To_UPSC_no_emblem.mp4");
+    var mobileCandidates = buildCandidates({mobile_rel_json}, "You_To_UPSC_vertical.mp4");
 
     var styleId = "yt-launch-intro-style";
     if (!pd.getElementById(styleId)) {{
@@ -632,6 +694,8 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     var timerEl = overlay.querySelector("#yt-intro-timer");
 
     var currentMode = null;
+    var candidateIdx = 0;
+    var activeQueue = [];
     var closed = false;
     var safetyTimer = null;
 
@@ -663,17 +727,13 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
         }}, 460);
     }}
 
-    function applyResponsiveSource(preserveTime) {{
-        if (closed) return;
-        var mobile = isMobileViewport();
-        var nextMode = mobile ? "mobile" : "desktop";
-        if (nextMode === currentMode) return;
-        var resumeAt = (preserveTime && vid.currentTime && !isNaN(vid.currentTime)) ? vid.currentTime : 0;
-        currentMode = nextMode;
-        stage.classList.toggle("is-mobile", mobile);
-        stage.classList.toggle("is-desktop", !mobile);
-        modeChip.textContent = mobile ? "📱 Mobile 9:16" : "🖥️ Desktop Fullscreen";
-        vid.src = mobile ? mobileSrc : desktopSrc;
+    function loadCandidate(idx, resumeAt) {{
+        if (closed || idx >= activeQueue.length) {{
+            closeIntro();
+            return;
+        }}
+        candidateIdx = idx;
+        vid.src = activeQueue[idx];
         if (resumeAt > 0) {{
             vid.addEventListener("loadedmetadata", function onMeta() {{
                 vid.removeEventListener("loadedmetadata", onMeta);
@@ -684,6 +744,20 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
         if (playPromise && playPromise.catch) {{
             playPromise.catch(function() {{}});
         }}
+    }}
+
+    function applyResponsiveSource(preserveTime) {{
+        if (closed) return;
+        var mobile = isMobileViewport();
+        var nextMode = mobile ? "mobile" : "desktop";
+        if (nextMode === currentMode) return;
+        var resumeAt = (preserveTime && vid.currentTime && !isNaN(vid.currentTime)) ? vid.currentTime : 0;
+        currentMode = nextMode;
+        activeQueue = mobile ? mobileCandidates : desktopCandidates;
+        stage.classList.toggle("is-mobile", mobile);
+        stage.classList.toggle("is-desktop", !mobile);
+        modeChip.textContent = mobile ? "📱 Mobile 9:16" : "🖥️ Desktop Fullscreen";
+        loadCandidate(0, resumeAt);
     }}
 
     function handleResize() {{
@@ -724,7 +798,14 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     }});
 
     vid.addEventListener("ended", closeIntro);
-    vid.addEventListener("error", closeIntro);
+    vid.addEventListener("error", function() {{
+        if (closed) return;
+        if (candidateIdx + 1 < activeQueue.length) {{
+            loadCandidate(candidateIdx + 1, 0);
+        }} else {{
+            closeIntro();
+        }}
+    }});
 
     // Safety timeout so users are never blocked if media fails to load on slow networks
     safetyTimer = setTimeout(closeIntro, 18000);
