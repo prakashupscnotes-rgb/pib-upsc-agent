@@ -18,11 +18,30 @@ if env_file.exists():
                     key, val = line.split("=", 1)
                     os.environ.setdefault(key.strip(), val.strip())
 
+def _get_secret(key: str, default: str = "") -> str:
+    """Reads secrets from environment/.env first, then safely falls back to Streamlit Cloud st.secrets."""
+    val = os.getenv(key)
+    if val:
+        return val.strip()
+    try:
+        import streamlit as st
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        if get_script_run_ctx() is not None:
+            sec_val = st.secrets.get(key, "")
+            if sec_val:
+                sec_str = str(sec_val).strip()
+                os.environ.setdefault(key, sec_str)
+                return sec_str
+    except Exception:
+        pass
+    return default
+
+
 # API Keys & Secrets
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
-GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "AIzaSyAlrkU4akxJT_fUEXI6Xz1gpsbsazL56Nw")
+GEMINI_API_KEY = _get_secret("GEMINI_API_KEY", "")
+TELEGRAM_BOT_TOKEN = _get_secret("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = _get_secret("TELEGRAM_CHAT_ID", "")
+GOOGLE_MAPS_API_KEY = _get_secret("GOOGLE_MAPS_API_KEY", "AIzaSyAlrkU4akxJT_fUEXI6Xz1gpsbsazL56Nw")
 
 # Database path
 DB_PATH = BASE_DIR / "pib_upsc.db"

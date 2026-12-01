@@ -38,8 +38,9 @@ st.set_page_config(
 
 
 def _logo_data_uri(path: str = "logo.png") -> str:
-    if os.path.exists(path):
-        with open(path, "rb") as f:
+    candidate = path if os.path.exists(path) else os.path.join(os.path.dirname(os.path.abspath(__file__)), path)
+    if os.path.exists(candidate):
+        with open(candidate, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
         return f"data:image/png;base64,{b64}"
     return ""
@@ -542,6 +543,14 @@ active_tab = st.session_state["active_nav_tab"]
 st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
 st.components.v1.html(thematic_assets.get_click_feedback_bridge_html(active_tab), height=0)
 
+# Responsive Full-Screen / Mobile-Ratio Launch Video Overlay (plays once per page load / F5 / replay)
+if not st.session_state.get("_intro_dispatched"):
+    st.session_state["_intro_dispatched"] = True
+    st.components.v1.html(
+        thematic_assets.get_launch_intro_overlay_html(st.session_state.get("_intro_replay_nonce", "")),
+        height=0,
+    )
+
 # =========================================================================
 # 1. COMPACT TOP HEADER BAR (Brand, Streak, Vault, Ops, Shorts & YouTube)
 # =========================================================================
@@ -581,6 +590,11 @@ with hdr_yt:
 # =========================================================================
 st.sidebar.markdown(f"### 🦅 {portal_content.CHANNEL_NAME}")
 st.sidebar.caption(f"{portal_content.CHANNEL_HANDLE} • Advanced Wire Controls")
+
+if st.sidebar.button("🎬 Replay Launch Intro", use_container_width=True):
+    st.session_state["_intro_replay_nonce"] = f"r_{int(time.time() * 1000)}"
+    st.session_state["_intro_dispatched"] = False
+    st.rerun()
 
 if st.sidebar.button("🔄 Fetch Latest News Now", use_container_width=True):
     with st.spinner("Scanning PIB, PM India, The Hindu, Express & Karnataka..."):

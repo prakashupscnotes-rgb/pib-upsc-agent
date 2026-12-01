@@ -1,4 +1,6 @@
 import runpy
+from pathlib import Path
 
-# Ensure compatibility whether Streamlit Cloud looks for streamlit_app.py or web_app.py
-runpy.run_path("web_app.py")
+# Compatibility entry point whether Streamlit Community Cloud launches streamlit_app.py or web_app.py
+_TARGET = str(Path(__file__).resolve().parent / "web_app.py")
+runpy.run_path(_TARGET, run_name="__main__")

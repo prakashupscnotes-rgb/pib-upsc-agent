@@ -377,3 +377,359 @@ def get_click_feedback_bridge_html(active_tab: str) -> str:
 </script>
 </body>
 </html>"""
+
+
+def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
+    """
+    Injects a responsive full-viewport launch intro video overlay into the parent Streamlit
+    window (`window.parent.document`). Automatically plays `You_To_UPSC_no_emblem.mp4`
+    full-screen on desktop/landscape viewports and switches dynamically to
+    `You_To_UPSC_vertical.mp4` in a 9:16 mobile vertical frame on phones/portrait viewports.
+    """
+    safe_nonce = (replay_nonce or "").replace('"', "").replace("'", "")
+    return f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background:transparent;">
+<script>
+(function() {{
+    var replayNonce = "{safe_nonce}";
+    var pw = window;
+    var pd = document;
+    try {{
+        if (window.parent && window.parent.document) {{
+            pw = window.parent;
+            pd = window.parent.document;
+        }}
+    }} catch (e) {{}}
+
+    var token = replayNonce || "initial";
+    var stateKey = "__ytUpscIntroShownNonce";
+    if (pw[stateKey] === token || (pd.documentElement && pd.documentElement.dataset.ytIntroDone === token)) return;
+    pw[stateKey] = token;
+
+    var prev = pd.getElementById("yt-launch-intro-overlay");
+    if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+
+    var basePath = (pw.location.pathname || "/").replace(/\\/+$/, "");
+    var desktopSrc = pw.location.origin + basePath + "/app/static/videos/You_To_UPSC_no_emblem.mp4";
+    var mobileSrc = pw.location.origin + basePath + "/app/static/videos/You_To_UPSC_vertical.mp4";
+
+    var styleId = "yt-launch-intro-style";
+    if (!pd.getElementById(styleId)) {{
+        var stEl = pd.createElement("style");
+        stEl.id = styleId;
+        stEl.textContent = `
+            #yt-launch-intro-overlay {{
+                position: fixed;
+                inset: 0;
+                width: 100vw;
+                height: 100dvh;
+                z-index: 2147483647;
+                background: radial-gradient(circle at center, #0f172a 0%, #020617 75%);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+                opacity: 1;
+                transition: opacity 0.45s ease;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            }}
+            #yt-launch-intro-overlay.yt-intro-hiding {{
+                opacity: 0;
+                pointer-events: none;
+            }}
+            .yt-intro-stage {{
+                position: relative;
+                width: 100%;
+                height: 100%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }}
+            .yt-intro-stage.is-desktop {{
+                width: 100vw;
+                height: 100dvh;
+            }}
+            .yt-intro-stage.is-mobile {{
+                width: min(100vw, calc(100dvh * 9 / 16));
+                height: min(100dvh, calc(100vw * 16 / 9));
+                max-width: 100vw;
+                max-height: 100dvh;
+                aspect-ratio: 9 / 16;
+                border-radius: 14px;
+                overflow: hidden;
+                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+            }}
+            #yt-launch-intro-video {{
+                width: 100%;
+                height: 100%;
+                display: block;
+                background: #000000;
+            }}
+            .yt-intro-stage.is-desktop #yt-launch-intro-video {{
+                object-fit: contain;
+            }}
+            .yt-intro-stage.is-mobile #yt-launch-intro-video {{
+                object-fit: cover;
+            }}
+            .yt-intro-topbar {{
+                position: fixed;
+                top: max(14px, env(safe-area-inset-top));
+                left: 16px;
+                right: 16px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                z-index: 5;
+                pointer-events: none;
+            }}
+            .yt-intro-brand-pill {{
+                pointer-events: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 7px 14px;
+                border-radius: 999px;
+                background: rgba(15, 23, 42, 0.76);
+                backdrop-filter: blur(10px);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                color: #f8fafc;
+                font-size: 12.5px;
+                font-weight: 800;
+                letter-spacing: 0.3px;
+                white-space: nowrap;
+            }}
+            .yt-intro-mode-chip {{
+                background: rgba(245, 158, 11, 0.2);
+                color: #fde68a;
+                border: 1px solid rgba(251, 191, 36, 0.45);
+                padding: 2px 8px;
+                border-radius: 999px;
+                font-size: 10.5px;
+                font-weight: 800;
+                white-space: nowrap;
+            }}
+            .yt-intro-actions {{
+                pointer-events: auto;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: nowrap;
+                justify-content: flex-end;
+            }}
+            .yt-intro-btn {{
+                appearance: none;
+                border: 1px solid rgba(255, 255, 255, 0.28);
+                background: rgba(15, 23, 42, 0.8);
+                backdrop-filter: blur(10px);
+                color: #ffffff;
+                border-radius: 999px;
+                padding: 7px 14px;
+                font-size: 12px;
+                font-weight: 800;
+                white-space: nowrap;
+                cursor: pointer;
+                transition: transform 0.14s ease, background 0.14s ease;
+            }}
+            .yt-intro-btn:hover {{
+                transform: translateY(-1px);
+                background: rgba(30, 41, 59, 0.96);
+            }}
+            .yt-intro-btn.skip {{
+                background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+                color: #ffffff;
+                border-color: rgba(255, 255, 255, 0.45);
+                box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
+            }}
+            .yt-intro-progress-wrap {{
+                position: fixed;
+                bottom: max(18px, env(safe-area-inset-bottom));
+                left: 50%;
+                transform: translateX(-50%);
+                width: min(520px, 88vw);
+                z-index: 5;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                pointer-events: none;
+            }}
+            .yt-intro-meta-row {{
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                color: rgba(248, 250, 252, 0.9);
+                font-size: 11px;
+                font-weight: 700;
+                text-shadow: 0 1px 4px rgba(0,0,0,0.85);
+            }}
+            .yt-intro-bar-track {{
+                width: 100%;
+                height: 4px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.22);
+                overflow: hidden;
+            }}
+            .yt-intro-bar-fill {{
+                width: 0%;
+                height: 100%;
+                border-radius: 999px;
+                background: linear-gradient(90deg, #38bdf8 0%, #f59e0b 55%, #ef4444 100%);
+                transition: width 0.15s linear;
+            }}
+            @media (max-width: 640px) {{
+                .yt-intro-topbar {{ top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; gap: 6px; }}
+                .yt-intro-brand-pill {{ font-size: 10.5px; padding: 5px 9px; }}
+                .yt-intro-mode-chip {{ display: none; }}
+                #yt-intro-fs-btn {{ display: none; }}
+                .yt-intro-actions {{ gap: 5px; }}
+                .yt-intro-btn {{ font-size: 10.5px; padding: 5px 10px; }}
+            }}
+        `;
+        (pd.head || pd.documentElement).appendChild(stEl);
+    }}
+
+    var overlay = pd.createElement("div");
+    overlay.id = "yt-launch-intro-overlay";
+    overlay.innerHTML = `
+        <div class="yt-intro-topbar">
+            <div class="yt-intro-brand-pill">
+                <span>🦅 YOU TO UPSC</span>
+                <span class="yt-intro-mode-chip" id="yt-intro-mode-chip">🖥️ Desktop</span>
+            </div>
+            <div class="yt-intro-actions">
+                <button type="button" class="yt-intro-btn" id="yt-intro-sound-btn">🔇 Sound</button>
+                <button type="button" class="yt-intro-btn" id="yt-intro-fs-btn">⛶ Fullscreen</button>
+                <button type="button" class="yt-intro-btn skip" id="yt-intro-skip-btn">Skip Intro →</button>
+            </div>
+        </div>
+        <div class="yt-intro-stage" id="yt-intro-stage">
+            <video id="yt-launch-intro-video" autoplay muted playsinline preload="auto" disablePictureInPicture></video>
+        </div>
+        <div class="yt-intro-progress-wrap">
+            <div class="yt-intro-meta-row">
+                <span>Loading Current Affairs Portal...</span>
+                <span id="yt-intro-timer">10s</span>
+            </div>
+            <div class="yt-intro-bar-track">
+                <div class="yt-intro-bar-fill" id="yt-intro-bar-fill"></div>
+            </div>
+        </div>
+    `;
+
+    var prevOverflow = pd.documentElement.style.overflow || "";
+    pd.documentElement.style.overflow = "hidden";
+    (pd.body || pd.documentElement).appendChild(overlay);
+
+    var stage = overlay.querySelector("#yt-intro-stage");
+    var vid = overlay.querySelector("#yt-launch-intro-video");
+    var modeChip = overlay.querySelector("#yt-intro-mode-chip");
+    var soundBtn = overlay.querySelector("#yt-intro-sound-btn");
+    var fsBtn = overlay.querySelector("#yt-intro-fs-btn");
+    var skipBtn = overlay.querySelector("#yt-intro-skip-btn");
+    var fillEl = overlay.querySelector("#yt-intro-bar-fill");
+    var timerEl = overlay.querySelector("#yt-intro-timer");
+
+    var currentMode = null;
+    var closed = false;
+    var safetyTimer = null;
+
+    function isMobileViewport() {{
+        return (pw.innerWidth <= 767) || (pw.innerHeight > pw.innerWidth);
+    }}
+
+    function closeIntro() {{
+        if (closed) return;
+        closed = true;
+        if (safetyTimer) clearTimeout(safetyTimer);
+        pw.removeEventListener("resize", handleResize);
+        pw.removeEventListener("orientationchange", handleResize);
+        try {{
+            if (pd.documentElement) pd.documentElement.dataset.ytIntroDone = token;
+            if (pd.fullscreenElement && pd.exitFullscreen) {{
+                pd.exitFullscreen().catch(function() {{}});
+            }}
+        }} catch (e) {{}}
+        try {{
+            vid.pause();
+            vid.removeAttribute("src");
+            vid.load();
+        }} catch (e) {{}}
+        overlay.classList.add("yt-intro-hiding");
+        pd.documentElement.style.overflow = prevOverflow;
+        setTimeout(function() {{
+            if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        }}, 460);
+    }}
+
+    function applyResponsiveSource(preserveTime) {{
+        if (closed) return;
+        var mobile = isMobileViewport();
+        var nextMode = mobile ? "mobile" : "desktop";
+        if (nextMode === currentMode) return;
+        var resumeAt = (preserveTime && vid.currentTime && !isNaN(vid.currentTime)) ? vid.currentTime : 0;
+        currentMode = nextMode;
+        stage.classList.toggle("is-mobile", mobile);
+        stage.classList.toggle("is-desktop", !mobile);
+        modeChip.textContent = mobile ? "📱 Mobile 9:16" : "🖥️ Desktop Fullscreen";
+        vid.src = mobile ? mobileSrc : desktopSrc;
+        if (resumeAt > 0) {{
+            vid.addEventListener("loadedmetadata", function onMeta() {{
+                vid.removeEventListener("loadedmetadata", onMeta);
+                try {{ vid.currentTime = Math.min(resumeAt, Math.max(0, (vid.duration || 10) - 0.3)); }} catch (e) {{}}
+            }});
+        }}
+        var playPromise = vid.play();
+        if (playPromise && playPromise.catch) {{
+            playPromise.catch(function() {{}});
+        }}
+    }}
+
+    function handleResize() {{
+        applyResponsiveSource(true);
+    }}
+
+    pw.addEventListener("resize", handleResize);
+    pw.addEventListener("orientationchange", handleResize);
+
+    soundBtn.addEventListener("click", function(ev) {{
+        ev.stopPropagation();
+        vid.muted = !vid.muted;
+        soundBtn.textContent = vid.muted ? "🔇 Sound" : "🔊 Sound";
+    }});
+
+    fsBtn.addEventListener("click", function(ev) {{
+        ev.stopPropagation();
+        try {{
+            if (!pd.fullscreenElement && overlay.requestFullscreen) {{
+                overlay.requestFullscreen().catch(function() {{}});
+            }} else if (pd.fullscreenElement && pd.exitFullscreen) {{
+                pd.exitFullscreen().catch(function() {{}});
+            }}
+        }} catch (e) {{}}
+    }});
+
+    skipBtn.addEventListener("click", function(ev) {{
+        ev.stopPropagation();
+        closeIntro();
+    }});
+
+    vid.addEventListener("timeupdate", function() {{
+        if (!vid.duration || isNaN(vid.duration)) return;
+        var pct = Math.min(100, (vid.currentTime / vid.duration) * 100);
+        fillEl.style.width = pct.toFixed(1) + "%";
+        var rem = Math.max(0, Math.ceil(vid.duration - vid.currentTime));
+        timerEl.textContent = rem + "s";
+    }});
+
+    vid.addEventListener("ended", closeIntro);
+    vid.addEventListener("error", closeIntro);
+
+    // Safety timeout so users are never blocked if media fails to load on slow networks
+    safetyTimer = setTimeout(closeIntro, 18000);
+    applyResponsiveSource(false);
+}})();
+</script>
+</body>
+</html>"""

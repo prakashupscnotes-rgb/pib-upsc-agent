@@ -1,5 +1,9 @@
-# Secret environment variables
+# Secret environment variables & Streamlit Cloud local secrets
 .env
+.streamlit/secrets.toml
+*.zip
+tmp_*.js
+tmp_map.html
 
 # Python cache
 __pycache__/
