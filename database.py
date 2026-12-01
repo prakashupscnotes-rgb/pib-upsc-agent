@@ -1,6 +1,7 @@
 import sqlite3
 import re
-from datetime import datetime
+import json
+from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Any
 import config
 
@@ -61,6 +62,24 @@ def init_db():
     c.execute("""
         CREATE TABLE IF NOT EXISTS seen_registry (
             seen_key TEXT PRIMARY KEY
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS gs_vault (
+            pib_id TEXT PRIMARY KEY,
+            saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            meta_json TEXT DEFAULT ''
+        )
+    """)
+    try:
+        c.execute("ALTER TABLE gs_vault ADD COLUMN meta_json TEXT DEFAULT ''")
+    except Exception:
+        pass
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS media_hd_cache (
+            query_key TEXT PRIMARY KEY,
+            image_url TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
     # Add columns if upgrading existing database
@@ -359,8 +378,11 @@ def get_recent_articles(
         params.extend([f"%{sub_topic_filter}%", f"%{sub_topic_filter}%"])
 
     if gs_filter and gs_filter != "All":
-        query += " AND gs_paper LIKE ?"
-        params.append(f"%{gs_filter}%")
+        if gs_filter.strip().upper() == "KEA":
+            query += " AND (main_pillar LIKE '%Karnataka%' OR source_name LIKE '%Karnataka%' OR title LIKE '%Karnataka%')"
+        else:
+            query += " AND gs_paper LIKE ?"
+            params.append(f"%{gs_filter}%")
 
     if subject_filter and subject_filter != "All Subjects":
         query += " AND (subject_group LIKE ? OR sub_topic LIKE ?)"
@@ -425,6 +447,146 @@ def get_dashboard_stats() -> Dict[str, Any]:
         "ministries": ministry_counts,
         "top_ministries": ministry_counts
     }
+
+
+def _ist_today_str() -> str:
+    return (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+
+
+def toggle_vault_item(pib_id: str, custom_card: Optional[Dict[str, Any]] = None) -> bool:
+    """Saves or removes an article, Wildlife species, or Ramsar site in GS Vault; returns new saved state."""
+    if not pib_id:
+        return False
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT 1 FROM gs_vault WHERE pib_id = ?", (pib_id,))
+    exists = c.fetchone() is not None
+    if exists:
+        c.execute("DELETE FROM gs_vault WHERE pib_id = ?", (pib_id,))
+        saved = False
+    else:
+        meta_str = json.dumps(custom_card, ensure_ascii=False) if custom_card else ""
+        c.execute("INSERT OR REPLACE INTO gs_vault (pib_id, meta_json) VALUES (?, ?)", (pib_id, meta_str))
+        saved = True
+    conn.commit()
+    conn.close()
+    return saved
+
+
+def get_vault_pib_ids() -> set:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT pib_id FROM gs_vault")
+    res = {r["pib_id"] for r in c.fetchall()}
+    conn.close()
+    return res
+
+
+def get_vault_articles() -> List[Dict]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("""
+        SELECT v.pib_id AS v_id, v.meta_json AS v_meta, v.saved_at AS v_saved, a.*
+        FROM gs_vault v
+        LEFT JOIN articles a ON a.pib_id = v.pib_id
+        ORDER BY v.saved_at DESC
+    """)
+    out = []
+    for r in c.fetchall():
+        d = dict(r)
+        if d.get("title"):
+            out.append(d)
+        elif d.get("v_meta"):
+            try:
+                custom = json.loads(d["v_meta"])
+                custom.setdefault("pib_id", d["v_id"])
+                out.append(custom)
+            except Exception:
+                pass
+    conn.close()
+    return out
+
+
+def record_mastered_item(item_key: str) -> Dict[str, Any]:
+    """Marks a card/MCQ as mastered for today's 12-item quota and maintains daily study streak."""
+    today = _ist_today_str()
+    yesterday = (datetime.utcnow() + timedelta(hours=5, minutes=30) - timedelta(days=1)).strftime("%Y-%m-%d")
+    saved_date = get_meta("quota_date", "")
+    raw_list = get_meta("quota_mastered_ids", "[]")
+    try:
+        ids = json.loads(raw_list) if saved_date == today else []
+    except Exception:
+        ids = []
+
+    if item_key and item_key not in ids:
+        ids.append(item_key)
+    set_meta("quota_date", today)
+    set_meta("quota_mastered_ids", json.dumps(ids))
+
+    streak_raw = int(get_meta("streak_days", "1") or "1")
+    last_streak_day = get_meta("streak_last_date", "")
+    if last_streak_day != today:
+        if last_streak_day == yesterday:
+            streak_raw += 1
+        elif not last_streak_day:
+            streak_raw = max(1, streak_raw)
+        else:
+            streak_raw = 1
+        set_meta("streak_days", str(streak_raw))
+        set_meta("streak_last_date", today)
+
+    return {"mastered_ids": set(ids), "quota_count": min(12, len(ids)), "streak_days": streak_raw}
+
+
+def get_daily_habit_state() -> Dict[str, Any]:
+    """Returns today's mastery quota progress, daily streak, and saved GS Vault count."""
+    today = _ist_today_str()
+    saved_date = get_meta("quota_date", "")
+    raw_list = get_meta("quota_mastered_ids", "[]")
+    try:
+        ids = set(json.loads(raw_list)) if saved_date == today else set()
+    except Exception:
+        ids = set()
+    streak_days = int(get_meta("streak_days", "1") or "1")
+    vault_ids = get_vault_pib_ids()
+    return {
+        "mastered_ids": ids,
+        "quota_count": min(12, len(ids)),
+        "quota_target": 12,
+        "streak_days": max(1, streak_days),
+        "vault_ids": vault_ids,
+    }
+
+
+def get_cached_hd_image(query_key: str) -> Optional[str]:
+    if not query_key:
+        return None
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT image_url FROM media_hd_cache WHERE query_key = ?", (query_key.strip().lower(),))
+    row = c.fetchone()
+    conn.close()
+    return row["image_url"] if row else None
+
+
+def save_cached_hd_image(query_key: str, image_url: str):
+    if not query_key or not image_url:
+        return
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO media_hd_cache (query_key, image_url, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) "
+        "ON CONFLICT(query_key) DO UPDATE SET image_url = excluded.image_url, updated_at = CURRENT_TIMESTAMP",
+        (query_key.strip().lower(), image_url.strip())
+    )
+    conn.commit()
+    conn.close()
+
 
 if __name__ == "__main__":
     init_db()

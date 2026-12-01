@@ -1,412 +1,1049 @@
 """
-Interactive Google Maps-like Geographic Atlas for You to UPSC:
-- Embedded Leaflet.js with CartoDB Voyager Google-style tiles
-- Dynamic directional river flows for Karnataka (Cauvery, Krishna, Tungabhadra, Sharavathi, Kali, Netravati)
-- Mega dams placed directly along river flowlines with real photos and reservoir specs
-- 31 Karnataka Districts with hover tooltips and click popups showing "What Happened Here" & current affairs
-- India Strategic Passes & Dams layer
-- World Strategic Straits and Chokepoints layer
+Interactive Google Maps Geographic Atlas & Live Current Affairs Locator for You to UPSC:
+- Powered by Google Maps JavaScript API (Map Types: Roadmap, Satellite, Hybrid, Terrain)
+- Automatically locates Live Current Affairs Places in News across World, Nation (India), and Karnataka
+- Directional river flowlines, Mega Dams, 31 Karnataka Districts, India Passes/Parks & World Straits
+- Mobile-first responsive map toolbar, quick-zoom presets (World / India / Karnataka), & live search
 """
 
+import re
 import json
+from typing import Dict, List, Any
+import config
+import database
 import media_verifier
+import geography_atlas
+import portal_content
+import thematic_assets
 
 _EXTRA_MAP_HTTPS = {
     "static/species/bengal_tiger.jpg": "https://images.unsplash.com/photo-1561731216-c3a4d99437d5?auto=format&fit=crop&w=800&q=80",
     "static/species/olive_ridley.jpg": "https://images.unsplash.com/photo-1518467166778-b88f373ffec7?auto=format&fit=crop&w=800&q=80",
 }
 
+# Gazetteer mapping geographic names & institutional landmarks in live articles to coordinates
+_LIVE_PLACE_GAZETTEER: List[Dict[str, Any]] = [
+    # --- NATION (INDIA) STATES, CITIES, STRATEGIC SITES ---
+    {"name": "New Delhi (National Capital)", "scope": "Nation", "lat": 28.6139, "lon": 77.2090,
+     "patterns": ["new delhi", "bharat mandapam", "lok sabha", "rajya sabha", "supreme court", "vigyan bhawan", "kartavya path", "jakhira", "aiims delhi"]},
+    {"name": "Varanasi (Kashi), Uttar Pradesh", "scope": "Nation", "lat": 25.3176, "lon": 82.9739,
+     "patterns": ["varanasi", "kashi", "kashi tamil sangam"]},
+    {"name": "Prayagraj, Uttar Pradesh", "scope": "Nation", "lat": 25.4358, "lon": 81.8463,
+     "patterns": ["prayagraj", "triveni sangam", "maha kumbh"]},
+    {"name": "Ayodhya, Uttar Pradesh", "scope": "Nation", "lat": 26.7922, "lon": 82.1998,
+     "patterns": ["ayodhya"]},
+    {"name": "Haridwar, Uttarakhand", "scope": "Nation", "lat": 29.9457, "lon": 78.1642,
+     "patterns": ["haridwar", "rishikesh", "uttarakhand"]},
+    {"name": "Patna, Bihar", "scope": "Nation", "lat": 25.5941, "lon": 85.1376,
+     "patterns": ["patna", "vaishali", "nalanda", "bihar"]},
+    {"name": "Chennai, Tamil Nadu", "scope": "Nation", "lat": 13.0827, "lon": 80.2707,
+     "patterns": ["chennai", "tamil nadu", "kalpakkam", "tuticorin", "thoothukudi", "dmk"]},
+    {"name": "Mumbai, Maharashtra", "scope": "Nation", "lat": 19.0760, "lon": 72.8777,
+     "patterns": ["mumbai", "maharashtra", "bhandara", "nagpur", "pune", "rbi headquarters", "sebi"]},
+    {"name": "Hyderabad, Telangana", "scope": "Nation", "lat": 17.3850, "lon": 78.4867,
+     "patterns": ["hyderabad", "telangana", "amberpet", "secunderabad"]},
+    {"name": "Manesar & Gurugram, Haryana", "scope": "Nation", "lat": 28.3547, "lon": 76.9378,
+     "patterns": ["manesar", "gurugram", "haryana", "iica campus"]},
+    {"name": "Ahmedabad & GIFT City, Gujarat", "scope": "Nation", "lat": 23.0225, "lon": 72.5714,
+     "patterns": ["ahmedabad", "gift city", "gandhinagar", "gujarat", "kutch", "rann of kutch", "dholera", "surat"]},
+    {"name": "Kolkata & Sundarbans, West Bengal", "scope": "Nation", "lat": 22.5726, "lon": 88.3639,
+     "patterns": ["kolkata", "west bengal", "sundarbans", "haldia"]},
+    {"name": "Bhubaneswar & Chandipur, Odisha", "scope": "Nation", "lat": 20.2961, "lon": 85.8245,
+     "patterns": ["odisha", "bhubaneswar", "chandipur", "balasore", "abdul kalam island", "wheeler island", "chilika", "similipal"]},
+    {"name": "Sriharikota (ISRO SDSC), Andhra Pradesh", "scope": "Nation", "lat": 13.7199, "lon": 80.2304,
+     "patterns": ["sriharikota", "satish dhawan", "visakhapatnam", "amaravati", "andhra pradesh", "tirupati"]},
+    {"name": "Kochi & Thiruvananthapuram, Kerala", "scope": "Nation", "lat": 9.9312, "lon": 76.2673,
+     "patterns": ["kochi", "cochin", "thiruvananthapuram", "vizhinjam", "kerala", "wayanad", "ezhimala"]},
+    {"name": "Srinagar & LoC Sector, Jammu & Kashmir", "scope": "Nation", "lat": 34.0837, "lon": 74.7973,
+     "patterns": ["srinagar", "jammu & kashmir", "jammu and kashmir", "pahalgam", "kupwara", "loc", "line of control"]},
+    {"name": "Leh & Siachen Sector, Ladakh", "scope": "Nation", "lat": 34.1526, "lon": 77.5771,
+     "patterns": ["ladakh", "leh", "galwan", "siachen", "pangong", "demchok", "depsang", "hanle"]},
+    {"name": "Guwahati & Kaziranga, Assam", "scope": "Nation", "lat": 26.1445, "lon": 91.7362,
+     "patterns": ["assam", "guwahati", "kaziranga", "brahmaputra", "northeast"]},
+    {"name": "Imphal & Loktak, Manipur", "scope": "Nation", "lat": 24.8170, "lon": 93.9368,
+     "patterns": ["manipur", "imphal", "loktak"]},
+    {"name": "Itanagar & Tawang, Arunachal Pradesh", "scope": "Nation", "lat": 27.5860, "lon": 91.8594,
+     "patterns": ["arunachal", "tawang", "sela tunnel"]},
+    {"name": "Panaji, Goa", "scope": "Nation", "lat": 15.4909, "lon": 73.8278,
+     "patterns": ["goa", "panaji", "mormugao"]},
+    {"name": "Chandigarh & Punjab", "scope": "Nation", "lat": 30.7333, "lon": 76.7794,
+     "patterns": ["punjab", "chandigarh", "amritsar", "attari"]},
+    {"name": "Jaipur & Pokhran, Rajasthan", "scope": "Nation", "lat": 26.9124, "lon": 75.7873,
+     "patterns": ["rajasthan", "jaipur", "pokhran", "jaisalmer"]},
+    {"name": "Bhopal & Kuno, Madhya Pradesh", "scope": "Nation", "lat": 23.2599, "lon": 77.4126,
+     "patterns": ["madhya pradesh", "bhopal", "indore", "kuno", "ujjain"]},
+    {"name": "Andaman & Nicobar Islands (Campbell Bay)", "scope": "Nation", "lat": 11.6234, "lon": 92.7265,
+     "patterns": ["andaman", "nicobar", "port blair", "great nicobar", "campbell bay"]},
+    {"name": "Lakshadweep Archipelago", "scope": "Nation", "lat": 10.5667, "lon": 72.6417,
+     "patterns": ["lakshadweep", "minicoy", "agatti", "kavaratti"]},
+    # --- KARNATAKA CITIES & DISTRICTS ---
+    {"name": "Bengaluru, Karnataka", "scope": "Karnataka", "lat": 12.9716, "lon": 77.5946,
+     "patterns": ["bengaluru", "bangalore", "vidhana soudha", "nimhans", "hebbal", "kempegowda"]},
+    {"name": "Hubballi-Dharwad, Karnataka", "scope": "Karnataka", "lat": 15.3647, "lon": 75.1240,
+     "patterns": ["hubballi", "dharwad"]},
+    {"name": "Belagavi, Karnataka", "scope": "Karnataka", "lat": 15.8497, "lon": 74.4977,
+     "patterns": ["belagavi", "belgaum", "suvarna vidhana soudha", "mes leaders"]},
+    {"name": "Mandya, Karnataka", "scope": "Karnataka", "lat": 12.5218, "lon": 76.8951,
+     "patterns": ["mandya"]},
+    {"name": "Mysuru, Karnataka", "scope": "Karnataka", "lat": 12.2958, "lon": 76.6394,
+     "patterns": ["mysuru", "mysore"]},
+    {"name": "Mangaluru (Dakshina Kannada)", "scope": "Karnataka", "lat": 12.9141, "lon": 74.8560,
+     "patterns": ["mangaluru", "mangalore", "dakshina kannada"]},
+    {"name": "Karwar (Uttara Kannada)", "scope": "Karnataka", "lat": 14.8185, "lon": 74.1303,
+     "patterns": ["karwar", "ins kadamba", "project seabird", "uttara kannada"]},
+    {"name": "Kalaburagi (Kalyana Karnataka)", "scope": "Karnataka", "lat": 17.3297, "lon": 76.8343,
+     "patterns": ["kalaburagi", "kkrdb", "kalyana karnataka"]},
+    {"name": "Hampi & Vijayanagara, Karnataka", "scope": "Karnataka", "lat": 15.3350, "lon": 76.4600,
+     "patterns": ["vijayanagara", "hosapete", "hampi", "tungabhadra"]},
+    # --- WORLD STRATEGIC COUNTRIES, SUMMIT CITIES, INSTITUTIONS & MARITIME CORRIDORS ---
+    {"name": "United Nations HQ (New York), USA", "scope": "World", "lat": 40.7489, "lon": -73.9680,
+     "patterns": ["united nations", "un ", "unga", "unsc", "new york"]},
+    {"name": "Washington D.C., United States", "scope": "World", "lat": 38.9072, "lon": -77.0369,
+     "patterns": ["united states", "u.s.", "washington", "pentagon", "white house", "usa", "america"]},
+    {"name": "Geneva (WHO / WTO / UNAIDS), Switzerland", "scope": "World", "lat": 46.2044, "lon": 6.1432,
+     "patterns": ["geneva", "who", "wto", "unaids", "unhrc", "davos", "switzerland", "wef"]},
+    {"name": "London, United Kingdom", "scope": "World", "lat": 51.5074, "lon": -0.1278,
+     "patterns": ["united kingdom", "britain", "uk", "london"]},
+    {"name": "Paris, France", "scope": "World", "lat": 48.8566, "lon": 2.3522,
+     "patterns": ["france", "paris", "unesco", "fatf", "rafale"]},
+    {"name": "Brussels (EU & NATO), Belgium", "scope": "World", "lat": 50.8503, "lon": 4.3517,
+     "patterns": ["european union", "brussels", "nato", "belgium"]},
+    {"name": "Berlin, Germany", "scope": "World", "lat": 52.5200, "lon": 13.4050,
+     "patterns": ["germany", "berlin"]},
+    {"name": "Rome (FAO), Italy", "scope": "World", "lat": 41.9028, "lon": 12.4964,
+     "patterns": ["italy", "rome", "g7"]},
+    {"name": "Moscow, Russia", "scope": "World", "lat": 55.7558, "lon": 37.6173,
+     "patterns": ["russia", "moscow", "kremlin"]},
+    {"name": "Kyiv, Ukraine", "scope": "World", "lat": 50.4501, "lon": 30.5234,
+     "patterns": ["ukraine", "kyiv"]},
+    {"name": "Beijing, China", "scope": "World", "lat": 39.9042, "lon": 116.4074,
+     "patterns": ["china", "beijing", "lac", "taiwan"]},
+    {"name": "Tokyo, Japan", "scope": "World", "lat": 35.6762, "lon": 139.6503,
+     "patterns": ["japan", "tokyo", "quad"]},
+    {"name": "Seoul, South Korea", "scope": "World", "lat": 37.5665, "lon": 126.9780,
+     "patterns": ["south korea", "seoul"]},
+    {"name": "Singapore (Strait of Malacca)", "scope": "World", "lat": 1.3521, "lon": 103.8198,
+     "patterns": ["singapore", "asean", "malacca", "undersea cable"]},
+    {"name": "Abu Dhabi & Dubai, UAE", "scope": "World", "lat": 24.4539, "lon": 54.3773,
+     "patterns": ["uae", "abu dhabi", "dubai", "imec"]},
+    {"name": "Riyadh, Saudi Arabia", "scope": "World", "lat": 24.7136, "lon": 46.6753,
+     "patterns": ["saudi arabia", "riyadh"]},
+    {"name": "Doha, Qatar", "scope": "World", "lat": 25.2854, "lon": 51.5310,
+     "patterns": ["qatar", "doha"]},
+    {"name": "Tehran & Chabahar Corridor, Iran", "scope": "World", "lat": 35.6892, "lon": 51.3890,
+     "patterns": ["iran", "tehran", "chabahar", "hormuz"]},
+    {"name": "Jerusalem & West Asia", "scope": "World", "lat": 31.7683, "lon": 35.2137,
+     "patterns": ["israel", "gaza", "palestine", "jerusalem", "tel aviv", "west asia"]},
+    {"name": "Red Sea & Bab-el-Mandeb Corridor", "scope": "World", "lat": 12.5833, "lon": 43.3333,
+     "patterns": ["red sea", "bab-el-mandeb", "yemen", "suez canal", "djibouti"]},
+    {"name": "Islamabad / Border Watch, Pakistan", "scope": "World", "lat": 33.6844, "lon": 73.0479,
+     "patterns": ["pakistan", "islamabad", "karachi"]},
+    {"name": "Dhaka, Bangladesh", "scope": "World", "lat": 23.8103, "lon": 90.4125,
+     "patterns": ["bangladesh", "dhaka", "bimstec"]},
+    {"name": "Colombo, Sri Lanka", "scope": "World", "lat": 6.9271, "lon": 79.8612,
+     "patterns": ["sri lanka", "colombo", "trincomalee", "katchatheevu"]},
+    {"name": "Male, Maldives", "scope": "World", "lat": 4.1755, "lon": 73.5093,
+     "patterns": ["maldives", "male"]},
+    {"name": "Kathmandu, Nepal", "scope": "World", "lat": 27.7172, "lon": 85.3240,
+     "patterns": ["nepal", "kathmandu", "kalapani"]},
+    {"name": "Thimphu, Bhutan", "scope": "World", "lat": 27.4728, "lon": 89.6393,
+     "patterns": ["bhutan", "thimphu", "doklam"]},
+    {"name": "Naypyidaw, Myanmar", "scope": "World", "lat": 19.7633, "lon": 96.0785,
+     "patterns": ["myanmar", "kaladan", "sittwe"]},
+    {"name": "Canberra, Australia", "scope": "World", "lat": -35.2809, "lon": 149.1300,
+     "patterns": ["australia", "canberra", "sydney", "melbourne"]},
+    {"name": "Ottawa, Canada", "scope": "World", "lat": 45.4215, "lon": -75.6972,
+     "patterns": ["canada", "ottawa"]},
+    {"name": "Brasilia & Belem (COP), Brazil", "scope": "World", "lat": -15.7975, "lon": -47.8919,
+     "patterns": ["brazil", "brics", "belem", "cop30", "amazon"]},
+    {"name": "Johannesburg, South Africa", "scope": "World", "lat": -26.2041, "lon": 28.0473,
+     "patterns": ["south africa", "johannesburg", "g20", "africa", "african union"]},
+    {"name": "Nairobi (UNEP), Kenya", "scope": "World", "lat": -1.2921, "lon": 36.8219,
+     "patterns": ["kenya", "nairobi", "unep"]},
+    {"name": "Mauritius (Indian Ocean / IORA)", "scope": "World", "lat": -20.3484, "lon": 57.5522,
+     "patterns": ["mauritius", "iora", "chagos", "diego garcia"]},
+    {"name": "South China Sea & Indo-Pacific", "scope": "World", "lat": 12.0000, "lon": 114.0000,
+     "patterns": ["south china sea", "indo-pacific", "philippines", "manila", "vietnam"]},
+]
+
+# Precompile strict word-boundary matchers once per import
+for _g in _LIVE_PLACE_GAZETTEER:
+    _g["_regexes"] = [re.compile(r"\b" + re.escape(p.strip()) + r"\b", re.I) for p in _g["patterns"]]
+
+
 def _resolve_map_img(path: str) -> str:
+    if not path:
+        return media_verifier.ensure_https_image("")
     if path in _EXTRA_MAP_HTTPS:
         return _EXTRA_MAP_HTTPS[path]
+    if path.startswith("http"):
+        return path
     return media_verifier.LOCAL_TO_CDN_MAP.get(path, media_verifier.ensure_https_image(path))
 
-def get_map_data() -> dict:
-    """Returns rivers, dams, and 31-district datasets with resolved HTTPS photos."""
+
+def extract_live_places_in_news(limit: int = 120) -> List[Dict[str, Any]]:
+    """
+    Scans recent relevant articles in SQLite and groups matched news items onto
+    exact World, Nation (India), and Karnataka geographic pins for Google Maps.
+    """
+    articles = database.get_recent_articles(limit=limit)
+    grouped: Dict[str, Dict[str, Any]] = {}
+
+    for art in articles:
+        title = (art.get("title") or "").strip()
+        summary = (art.get("short_summary") or "").strip()
+        ministry = (art.get("ministry") or "").strip()
+        raw_snippet = (art.get("raw_content") or "")[:900]
+        blob = f"{title} {summary} {ministry} {raw_snippet}"
+
+        matched_for_article = 0
+        for g in _LIVE_PLACE_GAZETTEER:
+            # Skip generic New Delhi noise unless specifically matched in title/summary
+            target_text = f"{title} {summary}" if "New Delhi" in g["name"] else blob
+            if any(rx.search(target_text) for rx in g["_regexes"]):
+                key = g["name"]
+                if key not in grouped:
+                    img = _resolve_map_img(art.get("image_url") or "")
+                    grouped[key] = {
+                        "name": g["name"],
+                        "scope": g["scope"],
+                        "lat": g["lat"],
+                        "lon": g["lon"],
+                        "image": img,
+                        "items": [],
+                    }
+                if len(grouped[key]["items"]) < 4:
+                    # Prefer article-level photo if first slot didn't have custom photo
+                    art_img = _resolve_map_img(art.get("image_url") or "")
+                    if not grouped[key]["items"] and art_img:
+                        grouped[key]["image"] = art_img
+                    grouped[key]["items"].append({
+                        "title": title,
+                        "source": art.get("source_name") or "PIB (Official)",
+                        "gs": art.get("gs_paper") or "GS-2",
+                        "date": (art.get("published_date") or "")[:30],
+                        "summary": summary[:210] + ("..." if len(summary) > 210 else ""),
+                        "link": art.get("link") or "",
+                    })
+                matched_for_article += 1
+                if matched_for_article >= 3:
+                    break
+
+    # Include curated UPSC static Places in News if not already represented by live pins
+    for sp in portal_content.PLACES_IN_NEWS:
+        if sp["name"] not in grouped:
+            is_india = "India" in sp["region"] or "Karnataka" in sp["region"] or "Kerala" in sp["region"] or "Bihar" in sp["region"] or "Uttar Pradesh" in sp["region"]
+            scope = "Karnataka" if "Karnataka" in sp["region"] else ("Nation" if is_india else "World")
+            grouped[sp["name"]] = {
+                "name": sp["name"],
+                "scope": scope,
+                "lat": sp["lat"],
+                "lon": sp["lon"],
+                "image": _resolve_map_img("static/images/international_summit.jpg" if scope == "World" else "static/images/parliament_polity.jpg"),
+                "items": [{
+                    "title": f"{sp['region']} — Key Exam Hotspot",
+                    "source": "UPSC Geo-Brief",
+                    "gs": "GS-1 / Prelims",
+                    "date": "Current Affairs Core",
+                    "summary": f"{sp['importance']} {sp['upsc_kea_facts']}",
+                    "link": "",
+                }],
+            }
+
+    return list(grouped.values())
+
+
+def get_map_data() -> Dict[str, Any]:
+    """Returns rivers, dams, 31-district datasets, World/India hotspots, and live news geo-pins."""
     rivers_data = [
         {
             "name": "Cauvery (Kaveri) River",
-            "flow_dir": "Talakaveri (Kodagu) ➔ KRS Dam ➔ Srirangapatna ➔ Shivanasamudra ➔ Mekedatu ➔ Bay of Bengal",
+            "flow_dir": "Talakaveri (Kodagu) -> KRS Dam -> Srirangapatna -> Shivanasamudra -> Bay of Bengal",
             "color": "#0284c7",
             "weight": 5,
             "coords": [
-                [12.38, 75.49],   # Talakaveri (Origin)
-                [12.37, 75.74],   # Madikeri foothills
-                [12.45, 75.96],   # Kushalnagar
-                [12.55, 76.25],   # KR Nagar
-                [12.427, 76.573], # Krishna Raja Sagara (KRS) Dam
-                [12.42, 76.69],   # Srirangapatna island
-                [12.30, 77.17],   # Shivanasamudra Falls
-                [12.25, 77.45],   # Mekedatu Gorge (Arkavathi confluence)
-                [12.05, 77.75],   # Enters Tamil Nadu border
-                [11.80, 77.80],   # Mettur Dam
-                [11.14, 79.85]    # Poompuhar / Bay of Bengal
+                [12.38, 75.49], [12.37, 75.74], [12.45, 75.96], [12.55, 76.25],
+                [12.427, 76.573], [12.42, 76.69], [12.30, 77.17], [12.25, 77.45],
+                [12.05, 77.75], [11.80, 77.80], [11.14, 79.85]
             ],
             "dams": ["Krishna Raja Sagara (KRS)", "Mettur Dam (TN)"],
-            "facts": "Longest river of South India / Lifeline of Karnataka & TN. Inter-state river dispute adjudicated under Inter-State River Water Disputes Act 1956."
+            "facts": "Longest river of South India / Lifeline of Karnataka & TN. Adjudicated under Inter-State River Water Disputes Act 1956."
         },
         {
             "name": "Krishna River",
-            "flow_dir": "Mahabaleshwar ➔ Belagavi/Bagalkote ➔ Almatti Dam ➔ Narayanpur Dam ➔ Bay of Bengal",
+            "flow_dir": "Mahabaleshwar -> Belagavi -> Almatti Dam -> Narayanpur Dam -> Bay of Bengal",
             "color": "#0369a1",
             "weight": 5,
             "coords": [
-                [16.70, 74.30],   # Karnataka-Maharashtra border
-                [16.50, 74.85],   # Athani / Belagavi
-                [16.331, 75.887], # Almatti Dam (Lal Bahadur Shastri Sagara)
-                [16.32, 76.58],   # Basava Sagara (Narayanpur Dam)
-                [16.15, 77.30],   # Raichur doab
-                [15.90, 78.23],   # Confluence with Tungabhadra
-                [16.05, 78.90],   # Srisailam Dam
-                [15.70, 80.80]    # Hamsaladeevi / Bay of Bengal
+                [16.70, 74.30], [16.50, 74.85], [16.331, 75.887], [16.32, 76.58],
+                [16.15, 77.30], [15.90, 78.23], [16.05, 78.90], [15.70, 80.80]
             ],
             "dams": ["Almatti Dam", "Basava Sagara (Narayanpur)"],
             "facts": "Second largest peninsular river basin in India. Upper Krishna Project irrigates Vijayapura, Bagalkote, and Kalaburagi."
         },
         {
             "name": "Tungabhadra River",
-            "flow_dir": "Koodli (Tunga+Bhadra) ➔ Harihar ➔ TB Dam (Hosapete) ➔ Hampi ➔ Krishna Confluence",
+            "flow_dir": "Koodli -> Harihar -> TB Dam (Hosapete) -> Hampi -> Krishna Confluence",
             "color": "#0ea5e9",
             "weight": 4,
             "coords": [
-                [14.02, 75.68],   # Koodli confluence
-                [14.28, 75.72],   # Honnali
-                [14.51, 75.80],   # Harihar
-                [15.00, 76.05],   # Harapanahalli
-                [15.258, 76.339], # Tungabhadra Dam (Hosapete / Vijayanagara)
-                [15.33, 76.46],   # Hampi World Heritage Site
-                [15.65, 76.90],   # Kampli
-                [15.80, 77.50],   # Mantralayam border
-                [15.90, 78.23]    # Confluence with Krishna
+                [14.02, 75.68], [14.28, 75.72], [14.51, 75.80], [15.00, 76.05],
+                [15.258, 76.339], [15.33, 76.46], [15.65, 76.90], [15.80, 77.50], [15.90, 78.23]
             ],
             "dams": ["Tungabhadra Dam (Hosapete)"],
-            "facts": "Major tributary of Krishna. TB Dam spillway gate-19 breach in Aug 2024 was safely replaced by expert engineers; crucial for Kalyana Karnataka."
+            "facts": "Major tributary of Krishna; crucial irrigation lifeline for Kalyana Karnataka & Vijayanagara."
         },
         {
             "name": "Sharavathi River (West Flowing)",
-            "flow_dir": "Ambuthirtha (Thirthahalli) ➔ Linganamakki Dam ➔ Jog Falls ➔ Arabian Sea (Honnavar)",
+            "flow_dir": "Ambuthirtha -> Linganamakki Dam -> Jog Falls -> Honnavar (Arabian Sea)",
             "color": "#0891b2",
             "weight": 4,
-            "coords": [
-                [13.71, 75.25],   # Ambuthirtha
-                [14.179, 74.839], # Linganamakki Dam
-                [14.228, 74.812], # Jog Falls (Gerusoppa Falls - 253m)
-                [14.24, 74.65],   # Gerusoppa
-                [14.28, 74.45]    # Honnavar / Arabian Sea
-            ],
+            "coords": [[13.71, 75.25], [14.179, 74.839], [14.228, 74.812], [14.24, 74.65], [14.28, 74.45]],
             "dams": ["Linganamakki Dam", "Gerusoppa Dam"],
-            "facts": "Entire basin lies inside Karnataka. Powered Mahatma Gandhi Hydroelectric project. Jog Falls is one of the highest plunge waterfalls in Asia."
+            "facts": "Entire basin lies inside Karnataka. Powers Sharavathi Hydroelectric station near Jog Falls (253m)."
         },
         {
             "name": "Kali River (West Flowing)",
-            "flow_dir": "Diggi (Uttara Kannada) ➔ Dandeli ➔ Supa Dam ➔ Karwar (Arabian Sea)",
+            "flow_dir": "Diggi -> Dandeli -> Supa Dam -> Karwar (Arabian Sea)",
             "color": "#06b6d4",
             "weight": 4,
-            "coords": [
-                [15.22, 74.37],   # Diggi
-                [15.24, 74.62],   # Dandeli Tiger Reserve
-                [15.275, 74.536], # Supa Dam
-                [14.90, 74.30],   # Kadra Dam
-                [14.82, 74.13]    # Karwar Bay / Arabian Sea
-            ],
+            "coords": [[15.22, 74.37], [15.24, 74.62], [15.275, 74.536], [14.90, 74.30], [14.82, 74.13]],
             "dams": ["Supa Dam", "Kadra Dam", "Kodasalli Dam"],
-            "facts": "Runs through Kali Tiger Reserve. Lifeline of Karwar port and naval base INS Kadamba (Project Seabird)."
+            "facts": "Runs through Kali Tiger Reserve to Karwar Bay (INS Kadamba Project Seabird)."
         },
         {
             "name": "Netravati River (West Flowing)",
-            "flow_dir": "Kudremukh ➔ Dharmasthala ➔ Uppinangadi ➔ Mangaluru (Arabian Sea)",
+            "flow_dir": "Kudremukh -> Dharmasthala -> Uppinangadi -> Mangaluru (Arabian Sea)",
             "color": "#14b8a6",
             "weight": 4,
-            "coords": [
-                [13.13, 75.30],   # Kudremukh
-                [12.95, 75.38],   # Dharmasthala
-                [12.84, 75.25],   # Uppinangadi (Kumaradhara confluence)
-                [12.87, 74.85]    # Mangaluru Estuary / Arabian Sea
-            ],
-            "dams": ["Yettinahole Diversion Weir (near Sakleshpur)"],
-            "facts": "Lifeline of Dakshina Kannada. Confluence with Kumaradhara at Uppinangadi called 'Gaya of South India'."
+            "coords": [[13.13, 75.30], [12.95, 75.38], [12.84, 75.25], [12.87, 74.85]],
+            "dams": ["Yettinahole Diversion Weir"],
+            "facts": "Lifeline of Dakshina Kannada; Kumaradhara confluence at Uppinangadi."
         }
     ]
 
-    # 2. Mega Dams Placed on Rivers
     dams_data = [
-        {
-            "name": "Krishna Raja Sagara (KRS) Dam",
-            "river": "Cauvery River",
-            "district": "Mandya",
-            "lat": 12.427,
-            "lon": 76.573,
-            "capacity": "49.45 TMC",
-            "engineer": "Sir M. Visvesvaraya (1932)",
-            "image": "static/images/dam_cauvery_krs.jpg",
-            "news": "Drinking water lifeline for Bengaluru, Mysuru & Mandya. Water release monitored strictly by Cauvery Water Regulation Committee (CWRC)."
-        },
-        {
-            "name": "Almatti Dam (Lal Bahadur Shastri Sagara)",
-            "river": "Krishna River",
-            "district": "Vijayapura",
-            "lat": 16.331,
-            "lon": 75.887,
-            "capacity": "123.08 TMC",
-            "engineer": "Upper Krishna Project",
-            "image": "static/images/dam_almatti.jpg",
-            "news": "Karnataka pushing to raise full reservoir level (FRL) from 519.6 m to 524.25 m to utilize awarded 130 TMC under Krishna Water Disputes Tribunal (KWDT-II)."
-        },
-        {
-            "name": "Tungabhadra Dam",
-            "river": "Tungabhadra River",
-            "district": "Vijayanagara (Hosapete)",
-            "lat": 15.258,
-            "lon": 76.339,
-            "capacity": "105.78 TMC",
-            "engineer": "Inter-State Board (Karnataka & AP)",
-            "image": "static/images/dam_tungabhadra.jpg",
-            "news": "Spillway Gate-19 washed away in floodwaters in Aug 2024 and successfully reinstalled within 5 days by renowned dam safety expert Kannaiah Naidu."
-        },
-        {
-            "name": "Linganamakki Dam",
-            "river": "Sharavathi River",
-            "district": "Shivamogga (Sagara)",
-            "lat": 14.179,
-            "lon": 74.839,
-            "capacity": "151.75 TMC",
-            "engineer": "Karnataka Power Transmission Corp",
-            "image": "static/images/dam_linganamakki.jpg",
-            "news": "Largest reservoir by capacity in Karnataka; feeds the Sharavathi Generating Station (1,035 MW) producing green hydroelectric power for Karnataka grid."
-        },
-        {
-            "name": "Supa Dam",
-            "river": "Kali River",
-            "district": "Uttara Kannada (Joida)",
-            "lat": 15.275,
-            "lon": 74.536,
-            "capacity": "147.5 TMC",
-            "engineer": "KPCL",
-            "image": "static/images/dam_linganamakki.jpg",
-            "news": "Highest concrete gravity dam in Karnataka (101 m). Submerged parts of Dandeli forest, creating major reservoir amidst Western Ghats biodiversity."
-        },
-        {
-            "name": "Gorur Dam (Hemavathi Reservoir)",
-            "river": "Hemavathi River (Cauvery tributary)",
-            "district": "Hassan",
-            "lat": 12.871,
-            "lon": 76.054,
-            "capacity": "37.1 TMC",
-            "engineer": "Irrigation Dept",
-            "image": "static/images/dam_cauvery_krs.jpg",
-            "news": "Crucial irrigation source for Hassan, Tumakuru, and Mandya. Features the submerged Shettihalli Rosary Church in reservoir backwaters."
-        }
+        {"name": "Krishna Raja Sagara (KRS) Dam", "river": "Cauvery River", "district": "Mandya", "lat": 12.427, "lon": 76.573, "capacity": "49.45 TMC", "engineer": "Sir M. Visvesvaraya (1932)", "image": "static/images/dam_cauvery_krs.jpg", "news": "Drinking water lifeline for Bengaluru, Mysuru & Mandya monitored by CWRC."},
+        {"name": "Almatti Dam (Lal Bahadur Shastri Sagara)", "river": "Krishna River", "district": "Vijayapura", "lat": 16.331, "lon": 75.887, "capacity": "123.08 TMC", "engineer": "Upper Krishna Project", "image": "static/images/dam_almatti.jpg", "news": "Main Upper Krishna Project reservoir monitored under KWDT-II award."},
+        {"name": "Tungabhadra Dam", "river": "Tungabhadra River", "district": "Vijayanagara (Hosapete)", "lat": 15.258, "lon": 76.339, "capacity": "105.78 TMC", "engineer": "Inter-State Board (Karnataka & AP)", "image": "static/images/dam_tungabhadra.jpg", "news": "Vital irrigation project across Ballari, Raichur, Koppal & Andhra Pradesh."},
+        {"name": "Linganamakki Dam", "river": "Sharavathi River", "district": "Shivamogga (Sagara)", "lat": 14.179, "lon": 74.839, "capacity": "151.75 TMC", "engineer": "KPCL", "image": "static/images/dam_linganamakki.jpg", "news": "Largest capacity hydroelectric reservoir in Karnataka."},
+        {"name": "Supa Dam", "river": "Kali River", "district": "Uttara Kannada (Joida)", "lat": 15.275, "lon": 74.536, "capacity": "147.5 TMC", "engineer": "KPCL", "image": "static/images/dam_linganamakki.jpg", "news": "Highest concrete gravity dam in Karnataka (101 m)."},
+        {"name": "Gorur Dam (Hemavathi Reservoir)", "river": "Hemavathi River", "district": "Hassan", "lat": 12.871, "lon": 76.054, "capacity": "37.1 TMC", "engineer": "Irrigation Dept", "image": "static/images/dam_cauvery_krs.jpg", "news": "Irrigates Hassan, Tumakuru, and Mandya."}
     ]
 
-    # 3. All 31 Districts of Karnataka with Current Affairs & "What Happened Here"
     districts_data = [
-        {"name": "Bengaluru Urban", "hq": "Bengaluru", "lat": 12.9716, "lon": 77.5946, "div": "Bengaluru", "img": "static/images/karnataka_vidhana.jpg", "news": "Vidhana Soudha presented ₹3.71 Lakh Cr Budget. Toyota signs MoU for hybrid taxi feasibility. NIMHANS launches national mental health tele-hub."},
-        {"name": "Mysuru", "hq": "Mysuru", "lat": 12.2958, "lon": 76.6394, "div": "Mysuru", "img": "static/images/karnataka_vidhana.jpg", "news": "Heritage city; Cauvery river passes via KRS. Nanjangud Rasabale GI tag. Major electronic hardware and semiconductor training cluster."},
-        {"name": "Chikkamagaluru", "hq": "Chikkamagaluru", "lat": 13.3153, "lon": 75.7754, "div": "Mysuru", "img": "static/images/karnataka_vidhana.jpg", "news": "Home to Mullayanagiri (1,930 m) - Karnataka's highest peak. Arabica coffee capital. Planter labor dispute resolved under state labor mandates."},
-        {"name": "Kodagu", "hq": "Madikeri", "lat": 12.4244, "lon": 75.7382, "div": "Mysuru", "img": "static/images/dam_cauvery_krs.jpg", "news": "Origin of River Cauvery at Talakaveri in Brahmagiri Wildlife Sanctuary. Coorg Orange and Coorg Green Cardamom GI tags."},
-        {"name": "Chamarajanagar", "hq": "Chamarajanagar", "lat": 11.9261, "lon": 76.9437, "div": "Mysuru", "img": "static/species/bengal_tiger.jpg", "news": "Bandipur Tiger Reserve & Male Mahadeshwara Hills. Highest tiger & elephant densities in Western Ghats landscape. Interstate wildlife corridor."},
-        {"name": "Dakshina Kannada", "hq": "Mangaluru", "lat": 12.9141, "lon": 74.8560, "div": "Mysuru", "img": "static/images/warship_naval.jpg", "news": "New Mangalore Port Authority (NMPA) handles strategic crude oil storage under ISPRL. Netravati river mouth and coastal fisheries hub."},
-        {"name": "Udupi", "hq": "Udupi", "lat": 13.3409, "lon": 74.7421, "div": "Mysuru", "img": "static/species/olive_ridley.jpg", "news": "Mattu Gulla eggplant GI tag. Coast Guard base conducts Operation Olivia for marine conservation. Malpe deep-sea fishing port."},
-        {"name": "Uttara Kannada", "hq": "Karwar", "lat": 14.8185, "lon": 74.1303, "div": "Belagavi", "img": "static/images/warship_naval.jpg", "news": "Project Seabird (INS Kadamba) - Asia's largest naval base. Kali Tiger Reserve and Dandeli white-water rafting on River Kali."},
-        {"name": "Belagavi", "hq": "Belagavi", "lat": 15.8497, "lon": 74.4977, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Suvarna Vidhana Soudha winter legislature session. Hidkal dam on Ghataprabha river. Sugar capital of Karnataka with over 25 sugar mills."},
-        {"name": "Vijayapura", "hq": "Vijayapura", "lat": 16.8302, "lon": 75.7100, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Almatti Dam on River Krishna. Gol Gumbaz whispering gallery. Major grape and pomegranate dry-land horticulture center."},
-        {"name": "Bagalkote", "hq": "Bagalkote", "lat": 16.1817, "lon": 75.6958, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Badami cave temples, Pattadakal UNESCO World Heritage Site. Ilkal Saree GI tag. Upper Krishna Project rehabilitation settlement."},
-        {"name": "Dharwad", "hq": "Dharwad", "lat": 15.4589, "lon": 75.0078, "div": "Belagavi", "img": "static/images/karnataka_vidhana.jpg", "news": "IIT Dharwad and Karnatak University education hub. Dharwad Pedha GI tag. Twin city with Hubballi industrial center."},
-        {"name": "Shivamogga", "hq": "Shivamogga", "lat": 13.9299, "lon": 75.5681, "div": "Bengaluru", "img": "static/images/dam_linganamakki.jpg", "news": "Gateway to Malnad; origin of Sharavathi river and Jog Falls. Linganamakki Dam. Kuvempu University and Sahyadri biodiversity reserve."},
-        {"name": "Kalaburagi", "hq": "Kalaburagi", "lat": 17.3297, "lon": 76.8343, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Headquarters of Kalyana Karnataka Regional Development Board (KKRDB - Art 371-J). Gulbarga Tur Dal GI tag. Sannati Ashokan edicts excavation."},
-        {"name": "Ballari", "hq": "Ballari", "lat": 15.1394, "lon": 76.9214, "div": "Kalaburagi", "img": "static/images/microchip_semiconductor.jpg", "news": "Steel and iron-ore heartland. JSW Steel Toranagallu mega plant. Daroji Sloth Bear Sanctuary - Asia's first sanctuary for sloth bears."},
-        {"name": "Vijayanagara", "hq": "Hosapete", "lat": 15.2689, "lon": 76.3909, "div": "Kalaburagi", "img": "static/images/dam_tungabhadra.jpg", "news": "Formed in 2021 as 31st district. Tungabhadra Dam location. Hampi Vijayanagara Empire UNESCO World Heritage monument."},
-        {"name": "Bidar", "hq": "Bidar", "lat": 17.9104, "lon": 77.5199, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Bidriware GI craft. Bidar Fort and Mahmud Gawan Madrasa. Karez underground Persian water system revitalized by district administration."},
-        {"name": "Raichur", "hq": "Raichur", "lat": 16.2076, "lon": 77.3463, "div": "Kalaburagi", "img": "static/images/supercomputer.jpg", "news": "Raichur Thermal Power Station (RTPS). Inter-river doab between Krishna and Tungabhadra. Hutti Gold Mines - India's only active primary gold mine."},
-        {"name": "Koppal", "hq": "Koppal", "lat": 15.3475, "lon": 76.1558, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Kinhal wooden toys GI craft. Anegundi heritage village across Tungabhadra. Rice bowl and Koppal Toy Cluster (KTC) under Make in India."},
-        {"name": "Yadgir", "hq": "Yadgir", "lat": 16.7628, "lon": 77.1378, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Bheema river basin. Narayanpur Dam backwaters irrigate Shahapur taluk. Uranium exploration site by UCIL at Gogi."},
-        {"name": "Hassan", "hq": "Hassan", "lat": 13.0033, "lon": 76.1004, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "ISRO Master Control Facility (MCF) for geostationary satellites. Belur & Halebidu Hoysala Temples inscribed as UNESCO World Heritage Sites (2023)."},
-        {"name": "Mandya", "hq": "Mandya", "lat": 12.5218, "lon": 76.8951, "div": "Mysuru", "img": "static/images/dam_cauvery_krs.jpg", "news": "Sugar capital of Cauvery basin. KRS Dam and Visvesvaraya Canal irrigation network. Organic farming and jaggery production center."},
-        {"name": "Tumakuru", "hq": "Tumakuru", "lat": 13.3379, "lon": 77.1010, "div": "Bengaluru", "img": "static/images/microchip_semiconductor.jpg", "news": "Pavagada Solar Park (Shakti Sthala - 2,050 MW) - one of the world's largest solar parks. Vasanthanarasapura industrial corridor."},
-        {"name": "Kolar", "hq": "Kolar", "lat": 13.1367, "lon": 78.1291, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Kolar Gold Fields (KGF). KC Valley treated wastewater irrigation project recharging dry underground aquifers. Asia's largest tomato market."},
-        {"name": "Chikkaballapura", "hq": "Chikkaballapura", "lat": 13.4325, "lon": 77.7275, "div": "Bengaluru", "img": "static/images/karnataka_vidhana.jpg", "news": "Birthplace of Sir M. Visvesvaraya (Muddenahalli). Nandi Hills ecotourism zone and HN Valley water replenishment project."},
-        {"name": "Ramanagara", "hq": "Ramanagara", "lat": 12.7209, "lon": 77.2799, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Silk City - largest raw silk cocoon market in Asia. Ramadevarabetta Vulture Sanctuary protecting critically endangered Indian Vultures."},
-        {"name": "Bengaluru Rural", "hq": "Bengaluru", "lat": 13.2386, "lon": 77.6744, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Kempegowda International Airport (BLR) and Devanahalli Aerospace Park. Proposed Foxconn electronics manufacturing mega hub."},
-        {"name": "Gadag", "hq": "Gadag", "lat": 15.4325, "lon": 75.6339, "div": "Belagavi", "img": "static/images/space_rocket.jpg", "news": "Windmill capital of Karnataka (Kappatagudda Hills). Birthplace of cooperative movement in India (Kanaginahal - 1905). Trikuteshwara temple."},
-        {"name": "Haveri", "hq": "Haveri", "lat": 14.7953, "lon": 75.4022, "div": "Belagavi", "img": "static/images/karnataka_vidhana.jpg", "news": "Byadagi Chilli GI tag known for high color and low pungency. Sant Shishunala Sharifa shrine and Ranebennur Blackbuck Sanctuary."},
-        {"name": "Davanagere", "hq": "Davanagere", "lat": 14.4644, "lon": 75.9218, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Manchester of Karnataka textile hub. Central geographic location on NH-48. Bhadra reservoir canal network irrigates Davanagere plains."},
-        {"name": "Chitradurga", "hq": "Chitradurga", "lat": 14.2251, "lon": 76.3980, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "Challakere Science City (ISRO, DRDO Aeronautical Test Range ATR, BARC, IISc campus). Kallina Kote (Stone Fortress) of Onake Obavva."}
+        {"name": "Bengaluru Urban", "hq": "Bengaluru", "lat": 12.9716, "lon": 77.5946, "div": "Bengaluru", "img": "static/images/karnataka_vidhana.jpg", "news": "Vidhana Soudha ₹3.71 Lakh Cr Budget. NIMHANS Tele-MANAS & ISRO HQ."},
+        {"name": "Mysuru", "hq": "Mysuru", "lat": 12.2958, "lon": 76.6394, "div": "Mysuru", "img": "static/images/karnataka_vidhana.jpg", "news": "Heritage city on Cauvery basin; Nanjangud Rasabale GI tag."},
+        {"name": "Chikkamagaluru", "hq": "Chikkamagaluru", "lat": 13.3153, "lon": 75.7754, "div": "Mysuru", "img": "static/images/karnataka_vidhana.jpg", "news": "Mullayanagiri (1,930 m) highest peak in Karnataka; Arabica coffee belt."},
+        {"name": "Kodagu", "hq": "Madikeri", "lat": 12.4244, "lon": 75.7382, "div": "Mysuru", "img": "static/images/dam_cauvery_krs.jpg", "news": "Birthplace of River Cauvery at Talakaveri in Brahmagiri WLS."},
+        {"name": "Chamarajanagar", "hq": "Chamarajanagar", "lat": 11.9261, "lon": 76.9437, "div": "Mysuru", "img": "static/species/bengal_tiger.jpg", "news": "Bandipur Tiger Reserve & BRT Tiger Reserve wildlife corridor."},
+        {"name": "Dakshina Kannada", "hq": "Mangaluru", "lat": 12.9141, "lon": 74.8560, "div": "Mysuru", "img": "static/images/warship_naval.jpg", "news": "New Mangalore Port Authority (NMPA) & ISPRL strategic reserves."},
+        {"name": "Udupi", "hq": "Udupi", "lat": 13.3409, "lon": 74.7421, "div": "Mysuru", "img": "static/species/olive_ridley.jpg", "news": "Coast Guard Operation Olivia & St. Mary's Island columnar basalt."},
+        {"name": "Uttara Kannada", "hq": "Karwar", "lat": 14.8185, "lon": 74.1303, "div": "Belagavi", "img": "static/images/warship_naval.jpg", "news": "Project Seabird (INS Kadamba) & Kali Tiger Reserve."},
+        {"name": "Belagavi", "hq": "Belagavi", "lat": 15.8497, "lon": 74.4977, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Suvarna Vidhana Soudha winter session & Hidkal Dam."},
+        {"name": "Vijayapura", "hq": "Vijayapura", "lat": 16.8302, "lon": 75.7100, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Almatti Dam on River Krishna & Gol Gumbaz heritage."},
+        {"name": "Bagalkote", "hq": "Bagalkote", "lat": 16.1817, "lon": 75.6958, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Badami, Aihole & Pattadakal UNESCO World Heritage Sites."},
+        {"name": "Dharwad", "hq": "Dharwad", "lat": 15.4589, "lon": 75.0078, "div": "Belagavi", "img": "static/images/karnataka_vidhana.jpg", "news": "IIT Dharwad & Hubballi-Dharwad smart urban corridor."},
+        {"name": "Shivamogga", "hq": "Shivamogga", "lat": 13.9299, "lon": 75.5681, "div": "Bengaluru", "img": "static/images/dam_linganamakki.jpg", "news": "Jog Falls & Linganamakki Dam on River Sharavathi."},
+        {"name": "Kalaburagi", "hq": "Kalaburagi", "lat": 17.3297, "lon": 76.8343, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "KKRDB HQ (Article 371-J) & Gulbarga Tur Dal GI tag."},
+        {"name": "Ballari", "hq": "Ballari", "lat": 15.1394, "lon": 76.9214, "div": "Kalaburagi", "img": "static/images/microchip_semiconductor.jpg", "news": "Iron ore belt & Daroji Sloth Bear Sanctuary."},
+        {"name": "Vijayanagara", "hq": "Hosapete", "lat": 15.2689, "lon": 76.3909, "div": "Kalaburagi", "img": "static/images/dam_tungabhadra.jpg", "news": "31st district of Karnataka; UNESCO Hampi & TB Dam."},
+        {"name": "Bidar", "hq": "Bidar", "lat": 17.9104, "lon": 77.5199, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Bidriware craft GI tag & Karez underground aqueduct."},
+        {"name": "Raichur", "hq": "Raichur", "lat": 16.2076, "lon": 77.3463, "div": "Kalaburagi", "img": "static/images/supercomputer.jpg", "news": "Raichur Doab & Hutti active primary gold mine."},
+        {"name": "Koppal", "hq": "Koppal", "lat": 15.3475, "lon": 76.1558, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Kinhal toys GI tag & Koppal Toy Cluster."},
+        {"name": "Yadgir", "hq": "Yadgir", "lat": 16.7628, "lon": 77.1378, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Gogi uranium deposits & Krishna-Bhima confluence."},
+        {"name": "Hassan", "hq": "Hassan", "lat": 13.0033, "lon": 76.1004, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "ISRO Master Control Facility & UNESCO Hoysala temples."},
+        {"name": "Mandya", "hq": "Mandya", "lat": 12.5218, "lon": 76.8951, "div": "Mysuru", "img": "static/images/dam_cauvery_krs.jpg", "news": "KRS Dam, Ranganathittu Bird Sanctuary & Census 2027 training."},
+        {"name": "Tumakuru", "hq": "Tumakuru", "lat": 13.3379, "lon": 77.1010, "div": "Bengaluru", "img": "static/images/microchip_semiconductor.jpg", "news": "Pavagada 2,050 MW Solar Park & industrial corridor."},
+        {"name": "Kolar", "hq": "Kolar", "lat": 13.1367, "lon": 78.1291, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "KGF heritage & KC Valley water recharge project."},
+        {"name": "Chikkaballapura", "hq": "Chikkaballapura", "lat": 13.4325, "lon": 77.7275, "div": "Bengaluru", "img": "static/images/karnataka_vidhana.jpg", "news": "Muddenahalli birthplace of Sir M. Visvesvaraya & Nandi Hills."},
+        {"name": "Ramanagara", "hq": "Ramanagara", "lat": 12.7209, "lon": 77.2799, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Asia's largest cocoon market & Vulture Sanctuary."},
+        {"name": "Bengaluru Rural", "hq": "Bengaluru", "lat": 13.2386, "lon": 77.6744, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Devanahalli Aerospace Park & Foxconn electronics hub."},
+        {"name": "Gadag", "hq": "Gadag", "lat": 15.4325, "lon": 75.6339, "div": "Belagavi", "img": "static/images/space_rocket.jpg", "news": "Kappatagudda wind belt & India's 1st co-op (Kanaginahal)."},
+        {"name": "Haveri", "hq": "Haveri", "lat": 14.7953, "lon": 75.4022, "div": "Belagavi", "img": "static/images/karnataka_vidhana.jpg", "news": "Byadagi Chilli GI tag & Ranebennur Blackbuck Sanctuary."},
+        {"name": "Davanagere", "hq": "Davanagere", "lat": 14.4644, "lon": 75.9218, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Manchester of Karnataka textile cluster on NH-48."},
+        {"name": "Chitradurga", "hq": "Chitradurga", "lat": 14.2251, "lon": 76.3980, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "Challakere Science City (ISRO, DRDO ATR, BARC, IISc)."}
     ]
 
-    # Resolve relative local paths inside Leaflet iframe to real verified HTTPS URLs
     for d in dams_data:
         d["image"] = _resolve_map_img(d["image"])
     for dt in districts_data:
         dt["img"] = _resolve_map_img(dt["img"])
 
-    return {"rivers": rivers_data, "dams": dams_data, "districts": districts_data}
+    india_hotspots = [
+        {"name": p["name"], "category": p["category"], "lat": p["lat"], "lon": p["lon"], "facts": p["facts"]}
+        for p in geography_atlas.INDIA_PASSES_PEAKS_DAMS
+    ] + [
+        {"name": pk["name"], "category": pk["type"], "lat": pk["lat"], "lon": pk["lon"], "facts": pk["facts"]}
+        for pk in geography_atlas.KARNATAKA_NATIONAL_PARKS
+    ]
+
+    world_hotspots = [
+        {"name": w["name"], "category": w["category"], "lat": w["lat"], "lon": w["lon"], "facts": w["facts"]}
+        for w in geography_atlas.WORLD_GEOGRAPHY_HOTSPOTS
+    ]
+
+    live_news_places = extract_live_places_in_news(limit=120)
+
+    ramsar_sites = []
+    for rs in geography_atlas.INDIA_RAMSAR_SITES:
+        rs_copy = dict(rs)
+        rs_copy["hd_animal_image"] = media_verifier.fetch_wikipedia_hd_original(rs["animal_wiki"])
+        ramsar_sites.append(rs_copy)
+
+    ka_protected = [
+        {"name": pk["name"], "type": pk["type"], "district": "Karnataka Reserve", "lat": pk["lat"], "lon": pk["lon"], "facts": pk["facts"]}
+        for pk in geography_atlas.KARNATAKA_NATIONAL_PARKS
+    ] + [
+        {"name": kw["name"], "type": kw["type"], "district": kw["district"], "lat": kw["lat"], "lon": kw["lon"], "facts": kw["facts"]}
+        for kw in geography_atlas.KARNATAKA_PROTECTED_WETLANDS
+    ]
+
+    return {
+        "rivers": rivers_data,
+        "dams": dams_data,
+        "districts": districts_data,
+        "india_hotspots": india_hotspots,
+        "world_hotspots": world_hotspots,
+        "live_news_places": live_news_places,
+        "ramsar_sites": ramsar_sites,
+        "ka_protected": ka_protected,
+    }
+
+
+def _safe_json_for_html(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
 def get_interactive_map_html() -> str:
     data = get_map_data()
-    rivers_json = json.dumps(data["rivers"])
-    dams_json = json.dumps(data["dams"])
-    districts_json = json.dumps(data["districts"])
+    api_key = config.GOOGLE_MAPS_API_KEY
 
-    html_code = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>You to UPSC Google-Style Interactive Geographic Atlas</title>
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-        <style>
-            body, html {{ margin: 0; padding: 0; height: 100%; width: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
-            #map {{ height: 680px; width: 100%; border-radius: 14px; box-shadow: 0 4px 18px rgba(15,23,42,0.12); }}
-            .popup-card {{ max-width: 280px; font-family: inherit; }}
-            .popup-card img {{ width: 100%; height: 125px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; }}
-            .popup-title {{ font-size: 1.05rem; font-weight: 800; color: #0f172a; margin: 0 0 4px 0; }}
-            .popup-badge {{ display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.72rem; font-weight: 700; margin-bottom: 6px; }}
-            .popup-news {{ font-size: 0.82rem; line-height: 1.45; color: #334155; margin: 4px 0 0 0; }}
-            .river-tooltip {{ font-weight: 700; color: #0284c7; background: #ffffff; border: 1px solid #0284c7; border-radius: 6px; padding: 3px 6px; font-size: 0.78rem; }}
-            .dam-icon {{ background: #dc2626; color: white; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }}
-            .custom-control-panel {{ background: white; padding: 10px 14px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.15); font-size: 0.82rem; }}
-        </style>
-    </head>
-    <body>
-        <div id="map"></div>
-        <script>
-            // Initialize Map Centered on Karnataka with Google Maps style tiles
-            var map = L.map('map', {{
-                center: [14.50, 75.80],
-                zoom: 7,
-                zoomControl: true
-            }});
+    rivers_json = _safe_json_for_html(data["rivers"])
+    dams_json = _safe_json_for_html(data["dams"])
+    districts_json = _safe_json_for_html(data["districts"])
+    india_json = _safe_json_for_html(data["india_hotspots"])
+    world_json = _safe_json_for_html(data["world_hotspots"])
+    live_json = _safe_json_for_html(data["live_news_places"])
+    ramsar_json = _safe_json_for_html(data["ramsar_sites"])
+    ka_prot_json = _safe_json_for_html(data["ka_protected"])
 
-            // CARTO Authenticated Basemap Tile Layers
-            var cartoKey = 'cb1_5hn1_1_f013b5b2fdc8c965315095a4';
+    live_count = len(data["live_news_places"])
+    world_live_cnt = sum(1 for x in data["live_news_places"] if x["scope"] == "World")
+    nation_live_cnt = sum(1 for x in data["live_news_places"] if x["scope"] in ("Nation", "Karnataka"))
+    ramsar_cnt = len(data["ramsar_sites"])
+    ka_prot_cnt = len(data["ka_protected"])
 
-            var voyager = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png?api_key=' + cartoKey, {{
-                attribution: '&copy; OpenStreetMap &copy; CARTO (You to UPSC Exam Atlas)',
-                subdomains: 'abcd',
-                maxZoom: 19
-            }}).addTo(map);
+    pin_cur_uri = thematic_assets._svg_data_uri(thematic_assets._CURSOR_SVGS["maps_def"][0])
+    mag_cur_uri = thematic_assets._svg_data_uri(thematic_assets._CURSOR_SVGS["maps_ptr"][0])
 
-            var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
-                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Earthstar Geographics',
-                maxZoom: 18
-            }});
+    html_code = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <title>You to UPSC | Google Maps Current Affairs Atlas</title>
+    <style>
+        * {{ box-sizing: border-box; }}
+        html, body {{
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f8fafc;
+            cursor: url("{pin_cur_uri}") 14 24, auto;
+            overflow: hidden;
+        }}
+        button, select, input, a {{
+            cursor: url("{mag_cur_uri}") 12 12, pointer;
+        }}
+        @keyframes mapPingBurst {{
+            0% {{ transform: translate(-50%, -50%) scale(0.25); opacity: 0.95; }}
+            100% {{ transform: translate(-50%, -50%) scale(2.7); opacity: 0; }}
+        }}
+        .map-ping-fx {{
+            position: fixed;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2.5px solid #ef4444;
+            box-shadow: 0 0 0 5px rgba(13, 148, 136, 0.25);
+            pointer-events: none;
+            z-index: 9999;
+            animation: mapPingBurst 0.6s ease-out forwards;
+        }}
+        .map-shell {{
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            box-shadow: 0 4px 18px rgba(15,23,42,0.10);
+        }}
+        .map-toolbar {{
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            background: #0f172a;
+            color: #f8fafc;
+            border-bottom: 3px solid #f59e0b;
+        }}
+        .toolbar-group {{
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }}
+        .scope-btn {{
+            background: #1e293b;
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            border-radius: 999px;
+            padding: 6px 11px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }}
+        .scope-btn.active {{
+            background: #f59e0b;
+            color: #0f172a;
+            border-color: #fbbf24;
+        }}
+        .scope-btn.live.active {{
+            background: #ef4444;
+            color: #ffffff;
+            border-color: #f87171;
+        }}
+        .search-wrap {{
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex: 1 1 210px;
+            max-width: 340px;
+        }}
+        .search-input {{
+            width: 100%;
+            padding: 6px 10px;
+            border-radius: 999px;
+            border: 1px solid #475569;
+            background: #1e293b;
+            color: #ffffff;
+            font-size: 12.5px;
+            outline: none;
+        }}
+        .search-input::placeholder {{ color: #94a3b8; }}
+        .preset-select {{
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 999px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }}
+        #gmap {{
+            flex: 1 1 auto;
+            width: 100%;
+            min-height: 430px;
+        }}
+        .legend-bar {{
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 7px 12px;
+            background: #ffffff;
+            border-top: 1px solid #e2e8f0;
+            font-size: 11.5px;
+            color: #334155;
+            align-items: center;
+            justify-content: space-between;
+        }}
+        .legend-dots {{
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }}
+        .dot-item {{
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-weight: 600;
+        }}
+        .dot {{
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            border: 1.5px solid #0f172a;
+        }}
+        .iw-card {{
+            max-width: min(300px, calc(100vw - 72px));
+            font-family: inherit;
+            color: #0f172a;
+        }}
+        .iw-card img {{
+            width: 100%;
+            height: 115px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 7px;
+        }}
+        .iw-title {{
+            font-size: 14px;
+            font-weight: 800;
+            margin: 0 0 5px 0;
+            color: #0f172a;
+        }}
+        .iw-badge {{
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            margin: 0 4px 5px 0;
+        }}
+        .iw-item {{
+            background: #f8fafc;
+            border-left: 3px solid #ef4444;
+            padding: 6px 8px;
+            border-radius: 5px;
+            margin-top: 6px;
+            font-size: 12px;
+            line-height: 1.4;
+        }}
+        .iw-item a {{
+            color: #1d4ed8;
+            font-weight: 700;
+            text-decoration: none;
+        }}
+        #map-error-banner {{
+            display: none;
+            padding: 12px 16px;
+            background: #fef2f2;
+            color: #991b1b;
+            border-bottom: 1px solid #fecaca;
+            font-size: 12.5px;
+            font-weight: 600;
+        }}
+        @media (max-width: 640px) {{
+            .map-toolbar {{ padding: 8px; gap: 6px; }}
+            .scope-btn {{ padding: 5px 9px; font-size: 11px; }}
+            .search-wrap {{ max-width: 100%; flex: 1 1 100%; }}
+            .legend-bar {{ font-size: 10.5px; padding: 6px 8px; }}
+        }}
+    </style>
+</head>
+<body>
+    <div class="map-shell">
+        <div id="map-error-banner">
+            Google Maps reported an API/referrer authorization notice. Check Google Cloud console allowed HTTP referrers or billing status for this key.
+        </div>
+        <div class="map-toolbar">
+            <div class="toolbar-group">
+                <button class="scope-btn live active" id="btn-live" onclick="toggleGroup('live')">
+                    🔴 News Places ({live_count})
+                </button>
+                <button class="scope-btn active" id="btn-ramsar" style="border-color:#14b8a6;" onclick="toggleGroup('ramsar')">
+                    🦩 Ramsar Sites ({ramsar_cnt})
+                </button>
+                <button class="scope-btn active" id="btn-world" onclick="toggleGroup('world')">
+                    🌍 World ({world_live_cnt}+)
+                </button>
+                <button class="scope-btn active" id="btn-nation" onclick="toggleGroup('nation')">
+                    🇮🇳 India ({nation_live_cnt}+)
+                </button>
+                <button class="scope-btn active" id="btn-kar" onclick="toggleGroup('kar')">
+                    🟡 Districts & Rivers
+                </button>
+                <button class="scope-btn active" id="btn-kaprot" style="border-color:#10b981;" onclick="toggleGroup('kaprot')">
+                    🌳 KA Protected & Wetlands ({ka_prot_cnt})
+                </button>
+            </div>
+            <div class="search-wrap">
+                <input type="text" id="placeSearch" class="search-input" placeholder="Search city, country, Ramsar site or animal..." onkeyup="filterAndJump(event)" />
+                <select id="viewPreset" class="preset-select" onchange="jumpViewport(this.value)">
+                    <option value="india">🇮🇳 Focus: India & World</option>
+                    <option value="ramsar">🦩 India Ramsar Wetlands</option>
+                    <option value="world">🌍 Full World View</option>
+                    <option value="karnataka">🟡 Focus: Karnataka Protected</option>
+                </select>
+            </div>
+        </div>
+        <div id="gmap"></div>
+        <div class="legend-bar">
+            <div class="legend-dots">
+                <span class="dot-item"><span class="dot" style="background:#ef4444;"></span>Live Current Affairs</span>
+                <span class="dot-item"><span class="dot" style="background:#0d9488;"></span>India Ramsar Wetlands</span>
+                <span class="dot-item"><span class="dot" style="background:#16a34a;"></span>Karnataka Protected Areas</span>
+                <span class="dot-item"><span class="dot" style="background:#0284c7;"></span>World Straits</span>
+                <span class="dot-item"><span class="dot" style="background:#2563eb;"></span>India Passes</span>
+                <span class="dot-item"><span class="dot" style="background:#f59e0b;"></span>31 Districts</span>
+            </div>
+            <div><b>Google Maps API</b> · Tap any Ramsar pin for + Vault &amp; Quick MCQ</div>
+        </div>
+    </div>
 
-            var positron = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/light_all/{{z}}/{{x}}/{{y}}{{r}}.png?api_key=' + cartoKey, {{
-                attribution: '&copy; OpenStreetMap &copy; CARTO',
-                subdomains: 'abcd',
-                maxZoom: 19
-            }});
+    <script>
+        var riversData = {rivers_json};
+        var damsData = {dams_json};
+        var districtsData = {districts_json};
+        var indiaData = {india_json};
+        var worldData = {world_json};
+        var livePlacesData = {live_json};
+        var ramsarData = {ramsar_json};
+        var kaProtData = {ka_prot_json};
 
-            var darkMatter = L.tileLayer('https://{{s}}.basemaps.cartocdn.com/dark_all/{{z}}/{{x}}/{{y}}{{r}}.png?api_key=' + cartoKey, {{
-                attribution: '&copy; OpenStreetMap &copy; CARTO',
-                subdomains: 'abcd',
-                maxZoom: 19
-            }});
+        var map = null;
+        var activeInfoWindow = null;
+        var groups = {{
+            live: [],
+            ramsar: [],
+            world: [],
+            nation: [],
+            kar: [],
+            kaprot: []
+        }};
+        var groupVisible = {{
+            live: true,
+            ramsar: true,
+            world: true,
+            nation: true,
+            kar: true,
+            kaprot: true
+        }};
+        var searchablePins = [];
 
-            var rivers = {rivers_json};
-            var dams = {dams_json};
-            var districts = {districts_json};
+        function escHtml(str) {{
+            if (!str) return "";
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }}
 
-            var riverLayer = L.layerGroup().addTo(map);
-            var damLayer = L.layerGroup().addTo(map);
-            var districtLayer = L.layerGroup().addTo(map);
-
-            // 1. Plot Dynamic Directional Rivers
-            rivers.forEach(function(r) {{
-                var poly = L.polyline(r.coords, {{
-                    color: r.color,
-                    weight: r.weight,
-                    opacity: 0.85,
-                    dashArray: '10, 6',
-                    lineCap: 'round'
-                }}).addTo(riverLayer);
-
-                // Hover Tooltip on River
-                poly.bindTooltip("💧 <b>" + r.name + "</b><br><small>" + r.flow_dir + "</small>", {{
-                    sticky: true,
-                    className: 'river-tooltip'
-                }});
-
-                // Click Popup on River
-                poly.bindPopup("<div class='popup-card'>" +
-                    "<div class='popup-title' style='color:" + r.color + ";'>🌊 " + r.name + "</div>" +
-                    "<span class='popup-badge' style='background:#e0f2fe; color:#0369a1;'>Flow Path & Basin</span>" +
-                    "<p class='popup-news'><b>Flow Direction:</b><br>" + r.flow_dir + "</p>" +
-                    "<p class='popup-news'><b>UPSC / KEA Core Facts:</b><br>" + r.facts + "</p>" +
-                "</div>");
-            }});
-
-            // 2. Plot Mega Dams Directly along Rivers
-            dams.forEach(function(d) {{
-                var damMarker = L.circleMarker([d.lat, d.lon], {{
-                    radius: 9,
-                    fillColor: '#ef4444',
-                    color: '#ffffff',
-                    weight: 2,
-                    opacity: 1,
-                    fillOpacity: 0.95
-                }}).addTo(damLayer);
-
-                damMarker.bindTooltip("💧 <b>" + d.name + "</b><br><span style='color:#dc2626; font-size:11px;'>River: " + d.river + " (" + d.district + ")</span>", {{
-                    sticky: true
-                }});
-
-                damMarker.bindPopup("<div class='popup-card'>" +
-                    "<img src='" + d.image + "' alt='" + d.name + "'>" +
-                    "<div class='popup-title'>💧 " + d.name + "</div>" +
-                    "<span class='popup-badge' style='background:#fee2e2; color:#991b1b;'>River: " + d.river + "</span>" +
-                    "<span class='popup-badge' style='background:#fef3c7; color:#92400e; margin-left:4px;'>Cap: " + d.capacity + "</span>" +
-                    "<p class='popup-news'><b>📍 District:</b> " + d.district + " | <b>Built by:</b> " + d.engineer + "</p>" +
-                    "<p class='popup-news' style='background:#f8fafc; padding:6px; border-left:3px solid #ef4444; border-radius:4px;'><b>🎯 Exam Focus:</b> " + d.news + "</p>" +
-                "</div>");
-            }});
-
-            // 3. Plot All 31 Karnataka Districts with News & Events
-            districts.forEach(function(dt) {{
-                var distMarker = L.circleMarker([dt.lat, dt.lon], {{
-                    radius: 7,
-                    fillColor: '#f59e0b',
-                    color: '#ffffff',
-                    weight: 2,
-                    opacity: 1,
-                    fillOpacity: 0.9
-                }}).addTo(districtLayer);
-
-                distMarker.bindTooltip("📍 <b>" + dt.name + "</b> (" + dt.div + " Div)<br><small style='color:#475569;'>Click for News & Exam Details</small>", {{
-                    sticky: true
-                }});
-
-                distMarker.bindPopup("<div class='popup-card'>" +
-                    "<img src='" + dt.img + "' alt='" + dt.name + "'>" +
-                    "<div class='popup-title'>📍 " + dt.name + "</div>" +
-                    "<span class='popup-badge' style='background:#fef3c7; color:#92400e;'>HQ: " + dt.hq + "</span>" +
-                    "<span class='popup-badge' style='background:#e0e7ff; color:#3730a3; margin-left:4px;'>" + dt.div + " Division</span>" +
-                    "<p class='popup-news' style='background:#f8fafc; padding:6px; border-left:3px solid #f59e0b; border-radius:4px;'>" +
-                        "<b>📰 What Happened Here:</b><br>" + dt.news +
-                    "</p>" +
-                "</div>");
-            }});
-
-            // 4. Interactive Layer Switcher (Basemaps + Overlays)
-            var baseMaps = {{
-                "🗺️ CARTO Voyager (Google Maps Style)": voyager,
-                "🛰️ Satellite Imagery (High-Res)": satellite,
-                "🏙️ CARTO Positron (Atlas Light)": positron,
-                "🌌 CARTO Dark Matter (Night Mode)": darkMatter
+        function makeDotIcon(color, scale) {{
+            return {{
+                path: google.maps.SymbolPath.CIRCLE,
+                fillColor: color,
+                fillOpacity: 0.94,
+                strokeColor: "#ffffff",
+                strokeWeight: 2,
+                scale: scale || 8
             }};
+        }}
 
-            var overlayMaps = {{
-                "🌊 Karnataka Rivers (Dynamic Flow)": riverLayer,
-                "💧 Mega Dams on Rivers": damLayer,
-                "📍 31 Districts (News & What Happened)": districtLayer
-            }};
+        function openIW(marker, html) {{
+            if (!activeInfoWindow) {{
+                activeInfoWindow = new google.maps.InfoWindow();
+            }}
+            activeInfoWindow.setContent(html);
+            activeInfoWindow.open({{ anchor: marker, map: map }});
+        }}
 
-            L.control.layers(baseMaps, overlayMaps, {{ collapsed: false, position: 'topright' }}).addTo(map);
-        </script>
-    </body>
-    </html>
-    """
+        window.gm_authFailure = function() {{
+            var banner = document.getElementById("map-error-banner");
+            if (banner) banner.style.display = "block";
+        }};
+
+        function initYouToUpscMap() {{
+            var isMobile = window.innerWidth <= 640;
+            map = new google.maps.Map(document.getElementById("gmap"), {{
+                center: {{ lat: 21.5, lng: 78.5 }},
+                zoom: isMobile ? 3 : 4,
+                mapTypeId: google.maps.MapTypeId.ROADMAP,
+                mapTypeControl: true,
+                mapTypeControlOptions: {{
+                    style: google.maps.MapTypeControlStyle.DROPDOWN_MENU,
+                    position: google.maps.ControlPosition.TOP_LEFT
+                }},
+                streetViewControl: false,
+                fullscreenControl: true,
+                gestureHandling: "greedy"
+            }});
+
+            // 1. Live Current Affairs Places in News (World, Nation, Karnataka)
+            livePlacesData.forEach(function(lp) {{
+                var isWorld = lp.scope === "World";
+                var color = isWorld ? "#e11d48" : (lp.scope === "Karnataka" ? "#f97316" : "#ef4444");
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: lp.lat, lng: lp.lon }},
+                    map: map,
+                    title: lp.name + " (" + lp.scope + ")",
+                    icon: makeDotIcon(color, 9.5),
+                    zIndex: 900
+                }});
+
+                var itemsHtml = lp.items.map(function(it) {{
+                    var linkHtml = it.link ? " <a href='" + escHtml(it.link) + "' target='_blank'>Source ↗</a>" : "";
+                    return "<div class='iw-item'>" +
+                        "<b>" + escHtml(it.title) + "</b><br/>" +
+                        "<span style='color:#64748b;font-size:10.5px;'>" + escHtml(it.source) + " · " + escHtml(it.gs) + " · " + escHtml(it.date) + "</span>" +
+                        (it.summary ? "<div style='margin-top:3px;color:#334155;'>" + escHtml(it.summary) + linkHtml + "</div>" : linkHtml) +
+                    "</div>";
+                }}).join("");
+
+                var html = "<div class='iw-card'>" +
+                    (lp.image ? "<img src='" + escHtml(lp.image) + "' alt='" + escHtml(lp.name) + "' />" : "") +
+                    "<div class='iw-title'>🔴 " + escHtml(lp.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>CURRENT AFFAIRS · " + escHtml(lp.scope.toUpperCase()) + "</span>" +
+                    "<span class='iw-badge' style='background:#e0e7ff;color:#3730a3;'>" + lp.items.length + " Story Tag(s)</span>" +
+                    itemsHtml +
+                "</div>";
+
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.live.push(marker);
+                if (isWorld) groups.world.push(marker);
+                else groups.nation.push(marker);
+                var haystack = (lp.name + " " + lp.scope + " " + lp.items.map(function(x) {{ return x.title; }}).join(" ")).toLowerCase();
+                searchablePins.push({{ text: haystack, marker: marker, html: html, lat: lp.lat, lng: lp.lon }});
+            }});
+
+            // 2. World Strategic Straits, Peaks & Hotspots
+            worldData.forEach(function(w) {{
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: w.lat, lng: w.lon }},
+                    map: map,
+                    title: w.name,
+                    icon: makeDotIcon("#0284c7", 7.5),
+                    zIndex: 500
+                }});
+                var html = "<div class='iw-card'>" +
+                    "<div class='iw-title'>🌍 " + escHtml(w.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#e0f2fe;color:#0369a1;'>" + escHtml(w.category) + " · WORLD</span>" +
+                    "<div class='iw-item' style='border-left-color:#0284c7;'>" + escHtml(w.facts) + "</div>" +
+                "</div>";
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.world.push(marker);
+                searchablePins.push({{ text: (w.name + " " + w.category + " world").toLowerCase(), marker: marker, html: html, lat: w.lat, lng: w.lon }});
+            }});
+
+            // 3. India Strategic Dams, Himalayan Passes & Parks
+            indiaData.forEach(function(ind) {{
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: ind.lat, lng: ind.lon }},
+                    map: map,
+                    title: ind.name,
+                    icon: makeDotIcon("#2563eb", 7.5),
+                    zIndex: 600
+                }});
+                var html = "<div class='iw-card'>" +
+                    "<div class='iw-title'>🇮🇳 " + escHtml(ind.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#dbeafe;color:#1e40af;'>" + escHtml(ind.category) + " · INDIA</span>" +
+                    "<div class='iw-item' style='border-left-color:#2563eb;'>" + escHtml(ind.facts) + "</div>" +
+                "</div>";
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.nation.push(marker);
+                searchablePins.push({{ text: (ind.name + " " + ind.category + " india").toLowerCase(), marker: marker, html: html, lat: ind.lat, lng: ind.lon }});
+            }});
+
+            // 4. Karnataka Flowing Rivers (Google Maps Polyline)
+            var arrowSymbol = {{ path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 2.5, strokeColor: "#0284c7" }};
+            riversData.forEach(function(r) {{
+                var pathCoords = r.coords.map(function(pt) {{ return {{ lat: pt[0], lng: pt[1] }}; }});
+                var poly = new google.maps.Polyline({{
+                    path: pathCoords,
+                    geodesic: true,
+                    strokeColor: r.color,
+                    strokeOpacity: 0.85,
+                    strokeWeight: r.weight,
+                    icons: [{{ icon: arrowSymbol, offset: "50%", repeat: "95px" }}],
+                    map: map
+                }});
+                groups.kar.push(poly);
+            }});
+
+            // 5. Karnataka Mega Dams
+            damsData.forEach(function(d) {{
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: d.lat, lng: d.lon }},
+                    map: map,
+                    title: d.name,
+                    icon: makeDotIcon("#dc2626", 8),
+                    zIndex: 750
+                }});
+                var html = "<div class='iw-card'>" +
+                    "<img src='" + escHtml(d.image) + "' alt='" + escHtml(d.name) + "' />" +
+                    "<div class='iw-title'>💧 " + escHtml(d.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>River: " + escHtml(d.river) + "</span>" +
+                    "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>Cap: " + escHtml(d.capacity) + "</span>" +
+                    "<div class='iw-item' style='border-left-color:#dc2626;'><b>" + escHtml(d.district) + ":</b> " + escHtml(d.news) + "</div>" +
+                "</div>";
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.kar.push(marker);
+                searchablePins.push({{ text: (d.name + " " + d.river + " " + d.district).toLowerCase(), marker: marker, html: html, lat: d.lat, lng: d.lon }});
+            }});
+
+            // 6. All 31 Karnataka Districts
+            districtsData.forEach(function(dt) {{
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: dt.lat, lng: dt.lon }},
+                    map: map,
+                    title: dt.name + " (" + dt.div + " Div)",
+                    icon: makeDotIcon("#f59e0b", 6.5),
+                    zIndex: 700
+                }});
+                var html = "<div class='iw-card'>" +
+                    "<img src='" + escHtml(dt.img) + "' alt='" + escHtml(dt.name) + "' />" +
+                    "<div class='iw-title'>📍 " + escHtml(dt.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>HQ: " + escHtml(dt.hq) + "</span>" +
+                    "<span class='iw-badge' style='background:#e0e7ff;color:#3730a3;'>" + escHtml(dt.div) + " Division</span>" +
+                    "<div class='iw-item' style='border-left-color:#f59e0b;'><b>What Happened Here:</b><br/>" + escHtml(dt.news) + "</div>" +
+                "</div>";
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.kar.push(marker);
+                searchablePins.push({{ text: (dt.name + " " + dt.hq + " " + dt.div + " karnataka").toLowerCase(), marker: marker, html: html, lat: dt.lat, lng: dt.lon }});
+            }});
+
+            // 7. India Ramsar Wetlands with Unique Flagship Animal HD Portraits + Quick MCQ & + Vault
+            ramsarData.forEach(function(rs) {{
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: rs.lat, lng: rs.lon }},
+                    map: map,
+                    title: rs.name + " · " + rs.animal_name,
+                    icon: makeDotIcon("#0d9488", 9.5),
+                    zIndex: 850
+                }});
+                var qObj = rs.quick_mcq || {{}};
+                var optsBtn = (qObj.options || []).map(function(op, oi) {{
+                    return "<button onclick=\\"checkMapMcq('" + rs.id + "'," + oi + ",this)\\" style='display:block;width:100%;text-align:left;margin-top:3px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;font-size:11px;'>" + escHtml(op) + "</button>";
+                }}).join("");
+                var html = "<div class='iw-card'>" +
+                    "<img src='" + escHtml(rs.hd_animal_image) + "' style='width:100%;height:140px;object-fit:cover;image-rendering:-webkit-optimize-contrast;border-radius:10px;' alt='" + escHtml(rs.animal_name) + "' />" +
+                    "<div class='iw-title'>🦩 " + escHtml(rs.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#ccfbf1;color:#0f766e;'>RAMSAR · " + escHtml(rs.state) + "</span>" +
+                    "<span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>IUCN: " + escHtml(rs.iucn) + "</span>" +
+                    "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>" + escHtml(rs.pyq_tag || '') + "</span>" +
+                    "<div class='iw-item' style='border-left-color:#0d9488;'>" +
+                        "<b>🐾 Flagship:</b> " + escHtml(rs.animal_name) + " (<i>" + escHtml(rs.animal_scientific) + "</i> · " + escHtml(rs.wpa) + ")<br/>" +
+                        escHtml(rs.animal_note) +
+                    "</div>" +
+                    "<div class='iw-item' style='border-left-color:#0284c7;margin-top:5px;'>" +
+                        "<b>💧 Uniqueness (" + escHtml(rs.river_basin) + "):</b><br/>" + escHtml(rs.unique_features) +
+                    "</div>" +
+                    "<div style='display:flex;gap:6px;margin-top:7px;'>" +
+                        "<button onclick=\\"toggleMapVault('" + rs.id + "',this)\\" style='flex:1;padding:5px 8px;border-radius:999px;border:1px solid #6366f1;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:800;'>🔖 + Vault</button>" +
+                        "<button onclick=\\"toggleMapMcqBox('" + rs.id + "')\\" style='flex:1;padding:5px 8px;border-radius:999px;border:1px solid #2563eb;background:#dbeafe;color:#1e40af;font-size:11px;font-weight:800;'>⚡ Quick MCQ</button>" +
+                    "</div>" +
+                    "<div id='map-mcq-" + rs.id + "' style='display:none;margin-top:6px;padding:7px;background:#eff6ff;border-left:3px solid #2563eb;border-radius:6px;font-size:11px;'>" +
+                        "<b>" + escHtml(qObj.q || '') + "</b>" + optsBtn +
+                        "<div id='map-mcq-ans-" + rs.id + "' style='margin-top:4px;font-weight:700;'></div>" +
+                    "</div>" +
+                "</div>";
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.ramsar.push(marker);
+                searchablePins.push({{ text: (rs.name + " " + rs.state + " " + rs.animal_name + " ramsar " + rs.river_basin).toLowerCase(), marker: marker, html: html, lat: rs.lat, lng: rs.lon }});
+            }});
+
+            // 8. Karnataka Protected Areas & State Wetlands Overlay
+            kaProtData.forEach(function(kp) {{
+                var marker = new google.maps.Marker({{
+                    position: {{ lat: kp.lat, lng: kp.lon }},
+                    map: map,
+                    title: kp.name + " (" + kp.type + ")",
+                    icon: makeDotIcon("#16a34a", 8.5),
+                    zIndex: 820
+                }});
+                var html = "<div class='iw-card'>" +
+                    "<div class='iw-title'>🌳 " + escHtml(kp.name) + "</div>" +
+                    "<span class='iw-badge' style='background:#dcfce7;color:#166534;'>" + escHtml(kp.type) + "</span>" +
+                    "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>" + escHtml(kp.district) + "</span>" +
+                    "<div class='iw-item' style='border-left-color:#16a34a;'>" + escHtml(kp.facts) + "</div>" +
+                "</div>";
+                marker.addListener("click", function() {{ openIW(marker, html); }});
+                groups.kaprot.push(marker);
+                searchablePins.push({{ text: (kp.name + " " + kp.district + " " + kp.type + " karnataka").toLowerCase(), marker: marker, html: html, lat: kp.lat, lng: kp.lon }});
+            }});
+        }}
+
+        var mapVault = [];
+        try {{ mapVault = JSON.parse(localStorage.getItem("yt_ramsar_vault") || "[]"); }} catch (e) {{}}
+        function toggleMapVault(id, btn) {{
+            var i = mapVault.indexOf(id);
+            if (i === -1) {{ mapVault.push(id); btn.textContent = "✅ Saved (" + mapVault.length + ")"; }}
+            else {{ mapVault.splice(i, 1); btn.textContent = "🔖 + Vault"; }}
+            try {{ localStorage.setItem("yt_ramsar_vault", JSON.stringify(mapVault)); }} catch (e) {{}}
+        }}
+        function toggleMapMcqBox(id) {{
+            var el = document.getElementById("map-mcq-" + id);
+            if (el) el.style.display = el.style.display === "none" ? "block" : "none";
+        }}
+        function checkMapMcq(id, oi, btn) {{
+            var rs = ramsarData.find(function(x) {{ return x.id === id; }});
+            if (!rs || !rs.quick_mcq) return;
+            var ok = oi === rs.quick_mcq.ans;
+            btn.style.background = ok ? "#dcfce7" : "#fee2e2";
+            btn.style.borderColor = ok ? "#16a34a" : "#dc2626";
+            var box = document.getElementById("map-mcq-ans-" + id);
+            if (box) {{
+                box.style.color = ok ? "#15803d" : "#991b1b";
+                box.textContent = (ok ? "✅ Correct! " : "❌ Correct: " + rs.quick_mcq.options[rs.quick_mcq.ans] + " — ") + rs.quick_mcq.exp;
+            }}
+        }}
+
+        document.addEventListener("pointerdown", function(ev) {{
+            var p = document.createElement("div");
+            p.className = "map-ping-fx";
+            p.style.left = ev.clientX + "px";
+            p.style.top = ev.clientY + "px";
+            document.body.appendChild(p);
+            setTimeout(function() {{ if (p.parentNode) p.parentNode.removeChild(p); }}, 620);
+        }});
+
+        function toggleGroup(name) {{
+            groupVisible[name] = !groupVisible[name];
+            var btn = document.getElementById("btn-" + name);
+            if (btn) btn.classList.toggle("active", groupVisible[name]);
+            groups[name].forEach(function(item) {{
+                item.setMap(groupVisible[name] ? map : null);
+            }});
+        }}
+
+        function jumpViewport(preset) {{
+            if (!map) return;
+            if (preset === "world") {{
+                map.setCenter({{ lat: 20.0, lng: 25.0 }});
+                map.setZoom(2);
+            }} else if (preset === "karnataka") {{
+                map.setCenter({{ lat: 14.8, lng: 75.8 }});
+                map.setZoom(7);
+            }} else if (preset === "ramsar") {{
+                map.setCenter({{ lat: 22.8, lng: 81.5 }});
+                map.setZoom(window.innerWidth <= 640 ? 4 : 5);
+            }} else {{
+                map.setCenter({{ lat: 21.5, lng: 78.5 }});
+                map.setZoom(window.innerWidth <= 640 ? 4 : 5);
+            }}
+        }}
+
+        function filterAndJump(ev) {{
+            if (!map) return;
+            var q = (document.getElementById("placeSearch").value || "").trim().toLowerCase();
+            if (!q) return;
+            var hit = searchablePins.find(function(p) {{ return p.text.indexOf(q) !== -1; }});
+            if (hit && (ev.key === "Enter" || q.length >= 4)) {{
+                map.panTo({{ lat: hit.lat, lng: hit.lng }});
+                map.setZoom(6);
+                if (ev.key === "Enter") {{
+                    openIW(hit.marker, hit.html);
+                }}
+            }}
+        }}
+    </script>
+    <script async defer src="https://maps.googleapis.com/maps/api/js?key={api_key}&callback=initYouToUpscMap"></script>
+</body>
+</html>
+"""
     return html_code

@@ -39,7 +39,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          python -c "import main; main.run_pipeline()"
+          python -c "import main; main.run_pipeline(force=True)"
 
       - name: Commit and push updated database
         run: |

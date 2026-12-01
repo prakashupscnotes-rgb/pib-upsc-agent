@@ -110,7 +110,29 @@ STOPWORDS = {
 
 _SEARCH_CACHE: Dict[str, str] = {}
 _HEALTH_CACHE: Dict[str, bool] = {}
+_HD_WIKI_CACHE: Dict[str, str] = {}
 _TRUSTED_CDNS = set(LOCAL_TO_CDN_MAP.values())
+
+# Verified high-resolution Wikimedia Commons fallbacks if API offline
+HD_SPECIES_FALLBACKS: Dict[str, str] = {
+    "platanista gangetica": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Susu_or_Ganges_River_Dolphin_%28Platanista_gangetica%29.jpg",
+    "panthera uncia": "https://upload.wikimedia.org/wikipedia/commons/a/a5/Irbis4.JPG",
+    "buceros bicornis": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Great_hornbill_male_at_Thattekad.jpg",
+    "ophiophagus hannah": "https://upload.wikimedia.org/wikipedia/commons/4/4d/12_-_The_Mystical_King_Cobra_and_Coffee_Forests.jpg",
+    "ardeotis nigriceps": "https://upload.wikimedia.org/wikipedia/commons/f/fc/Ardeotis_nigriceps_at_Naliya.jpg",
+    "panthera tigris": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Walking_tiger_female.jpg",
+    "elephas maximus": "https://upload.wikimedia.org/wikipedia/commons/9/98/Elephas_maximus_%28Bandipur%29.jpg",
+    "nilgiritragus hylocrius": "https://upload.wikimedia.org/wikipedia/commons/9/92/Nilgiri_Tahr_Eravikulam.jpg",
+    "lepidochelys olivacea": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Olive_ridley_sea_turtle_nesting.jpg",
+    "orcaella brevirostris": "https://upload.wikimedia.org/wikipedia/commons/2/23/Irrawaddy_dolphin_1.jpg",
+    "rucervus eldii": "https://upload.wikimedia.org/wikipedia/commons/0/07/Eld%27s_deer_or_thamin_%28Panolia_eldii_eldii%29_stag.jpg",
+    "crocodylus porosus": "https://upload.wikimedia.org/wikipedia/commons/3/35/Saltwater_crocodile_Bhitarkanika.jpg",
+    "rhinoceros unicornis": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Greater_one-horned_rhinoceros_%28Rhinoceros_unicornis%29_Kaziranga.jpg",
+    "lutrogale perspicillata": "https://upload.wikimedia.org/wikipedia/commons/1/14/Smooth-coated_otter_Lutrogale_perspicillata_Kabini.jpg",
+    "antigone antigone": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Sarus_Crane_%28Grus_antigone%29_at_Keoladeo.jpg",
+    "platanista minor": "https://upload.wikimedia.org/wikipedia/commons/8/87/Indus_river_dolphin.jpg",
+    "grus nigricollis": "https://upload.wikimedia.org/wikipedia/commons/6/63/Black-necked_crane_Tso_Kar.jpg",
+}
 _BAD_DOMAINS = [
     "pinimg.com", "vecteezy.com", "shutterstock.com", "alamy.com",
     "dreamstime.com", "istockphoto.com", "amazon.", "flipkart.",
@@ -443,6 +465,97 @@ def get_real_news_image(
     return ensure_https_image(domain_asset)
 
 
+def fetch_wikipedia_hd_original(species_or_title: str, fallback_url: str = "") -> str:
+    """
+    Fetches full-resolution `originalimage.source` (never low-res thumbnails) via Wikipedia REST Summary API
+    and MediaWiki `piprop=original` API, backed by persistent SQLite `media_hd_cache`.
+    """
+    raw = (species_or_title or "").strip()
+    if not raw:
+        return fallback_url or ensure_https_image("")
+    key = raw.lower()
+    if key in _HD_WIKI_CACHE:
+        return _HD_WIKI_CACHE[key]
+
+    try:
+        db_hit = database.get_cached_hd_image(key)
+        if db_hit and db_hit.startswith("http") and not is_junk_or_generic_url(db_hit) and not db_hit.lower().endswith(".svg"):
+            _HD_WIKI_CACHE[key] = db_hit
+            return db_hit
+    except Exception:
+        pass
+
+    candidate_url = ""
+    slug = urllib.parse.quote(raw.replace(" ", "_"))
+
+    # 1. Try Wikipedia REST Summary API -> originalimage.source
+    try:
+        r = requests.get(
+            f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}",
+            headers={"User-Agent": WIKI_UA},
+            timeout=6
+        )
+        if r.status_code == 200:
+            data = r.json()
+            orig = (data.get("originalimage") or {}).get("source", "")
+            if orig and not orig.lower().endswith(".svg") and not is_junk_or_generic_url(orig):
+                candidate_url = orig
+    except Exception:
+        pass
+
+    # 2. Fallback to MediaWiki pageimages API -> piprop=original
+    if not candidate_url:
+        try:
+            r2 = requests.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "titles": raw,
+                    "prop": "pageimages",
+                    "piprop": "original",
+                    "redirects": 1,
+                    "format": "json"
+                },
+                headers={"User-Agent": WIKI_UA},
+                timeout=6
+            )
+            if r2.status_code == 200:
+                pages = r2.json().get("query", {}).get("pages", {})
+                for p in pages.values():
+                    orig = (p.get("original") or {}).get("source", "")
+                    if orig and not orig.lower().endswith(".svg") and not is_junk_or_generic_url(orig):
+                        candidate_url = orig
+                        break
+        except Exception:
+            pass
+
+    # 3. Validate candidate reachability cleanly
+    if candidate_url and not check_image_health(candidate_url, timeout=6):
+        candidate_url = ""
+
+    if not candidate_url:
+        # Check curated HD Commons fallbacks, or verify provided fallback_url / Commons search
+        for fk, fval in HD_SPECIES_FALLBACKS.items():
+            if fk in key:
+                candidate_url = fval
+                break
+        if not candidate_url and fallback_url:
+            if fallback_url.startswith("http") and not is_junk_or_generic_url(fallback_url):
+                candidate_url = fallback_url
+            else:
+                candidate_url = ensure_https_image(fallback_url)
+        if not candidate_url:
+            candidate_url = search_commons_relevant_image(raw, raw) or ensure_https_image("")
+
+    if candidate_url:
+        _HD_WIKI_CACHE[key] = candidate_url
+        try:
+            database.save_cached_hd_image(key, candidate_url)
+        except Exception:
+            pass
+    return candidate_url
+
+
 # =========================================================================
 # OVERHEAD FLOW PATH (Continuous Inspection & Auto-Repair Subsystem)
 # =========================================================================
@@ -500,6 +613,11 @@ class OverheadInspector:
 
         title = re.sub(r'[\u0900-\u0d7f]', '', title).strip()
         title = re.sub(r'^[,\s;:–—\(\)\'\"]+|[,\s;:–—\(\)\'\"]+$', '', title).strip()
+        try:
+            import agent as _upsc_agent
+            title = _upsc_agent.rewrite_headline_for_exams(title, content, "", subject)
+        except Exception:
+            pass
 
         if not summary or len(summary) < 35:
             clean_paras = [p.strip() for p in content.split("\n\n") if len(p.strip()) > 35]
@@ -600,6 +718,27 @@ class OverheadInspector:
                 raw_img="" if needs_img else img,
                 link=link if needs_img else ""
             )
+
+            try:
+                import agent as _upsc_agent
+                is_bad, _ = _upsc_agent.is_low_yield_tabloid(title, content)
+                if is_bad:
+                    conn_b = database.get_connection()
+                    conn_b.execute("UPDATE articles SET is_relevant = 0 WHERE pib_id = ?", (pid,))
+                    conn_b.commit()
+                    conn_b.close()
+                    continue
+                # Refresh Prelims Trap (3 bolded facts + Static Linkage) & Mains Fodder if outdated format
+                if "**Static Linkage:**" not in (prelims or "") or not prelims.strip():
+                    ag_res = _upsc_agent.UPSCNewsAgent()._intelligent_upsc_summarizer(cleaned["title"], src, content or summary)
+                    if ag_res.get("prelims_facts"):
+                        cleaned["prelims_facts"] = ag_res["prelims_facts"]
+                    if ag_res.get("mains_pointer"):
+                        cleaned["mains_pointer"] = ag_res["mains_pointer"]
+                    if ag_res.get("title_en"):
+                        cleaned["title"] = ag_res["title_en"]
+            except Exception:
+                pass
 
             if cleaned["image_url"] != (r["image_url"] or ""):
                 repaired_images += 1

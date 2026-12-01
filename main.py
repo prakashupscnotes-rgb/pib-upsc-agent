@@ -1,6 +1,6 @@
 import time
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 import config
 import database
 from scraper import PIBScraper
@@ -243,22 +243,52 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
     finally:
         _PIPELINE_LOCK.release()
 
+def get_current_ist_slot(now_utc: datetime = None) -> str:
+    """
+    Returns the active twice-daily IST extraction window identifier:
+    - 'YYYY-MM-DD_AM' from 08:00 IST to 19:59 IST (Morning Batch)
+    - 'YYYY-MM-DD_PM' from 20:00 IST onward (or previous day's PM before 08:00 IST)
+    Works accurately regardless of server OS timezone (UTC on Render/GitHub or IST on Windows).
+    """
+    ref_utc = now_utc or datetime.utcnow()
+    ist_now = ref_utc + timedelta(hours=5, minutes=30)
+    if ist_now.hour < 8:
+        prev_day = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
+        return f"{prev_day}_PM"
+    elif ist_now.hour < 20:
+        return f"{ist_now.strftime('%Y-%m-%d')}_AM"
+    else:
+        return f"{ist_now.strftime('%Y-%m-%d')}_PM"
+
+
+def run_twice_daily_slot_if_due():
+    """Runs automated extraction strictly once per AM (08:00 IST) and once per PM (20:00 IST) slot."""
+    database.init_db()
+    slot = get_current_ist_slot()
+    last_slot = database.get_meta("last_ist_slot", "")
+    if last_slot == slot:
+        return {"skipped": True, "reason": "twice_daily_slot_done", "slot": slot, "processed": 0, "relevant": 0}
+
+    res = run_pipeline(force=False, cooldown_seconds=14400)
+    if not res.get("error"):
+        database.set_meta("last_ist_slot", slot)
+    return res
+
+
 def main():
     database.init_db()
     print("=====================================================")
-    print("  🏛 PIB UPSC Continuous Agentic AI Monitor Started  ")
-    print(f"  Interval: Every {config.CHECK_INTERVAL_MINUTES} minutes")
+    print("  🏛 PIB UPSC Twice-Daily Agentic AI Monitor Started ")
+    print("  Schedule: Twice Daily at 08:00 AM & 08:00 PM IST   ")
     print("=====================================================")
 
-    # Run immediate cycle on launch
-    run_pipeline()
+    # Check immediate slot on startup, then poll twice-daily IST windows every 5 minutes
+    run_twice_daily_slot_if_due()
 
-    # Continuous loop
-    interval_seconds = config.CHECK_INTERVAL_MINUTES * 60
     while True:
         try:
-            time.sleep(interval_seconds)
-            run_pipeline()
+            time.sleep(300)
+            run_twice_daily_slot_if_due()
         except KeyboardInterrupt:
             print("\n[Monitor] Stopping background scheduler.")
             break

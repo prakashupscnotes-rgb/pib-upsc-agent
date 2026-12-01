@@ -22,6 +22,7 @@ if env_file.exists():
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "AIzaSyAlrkU4akxJT_fUEXI6Xz1gpsbsazL56Nw")
 
 # Database path
 DB_PATH = BASE_DIR / "pib_upsc.db"
@@ -40,5 +41,6 @@ BROWSER_HEADERS = {
     "Connection": "keep-alive",
 }
 
-# Monitoring interval in minutes
-CHECK_INTERVAL_MINUTES = int(os.getenv("CHECK_INTERVAL_MINUTES", "30"))
+# Twice-daily automatic extraction schedule (08:00 AM IST & 08:00 PM IST -> every 12h / 720m)
+EXTRACTION_TIMES_IST = ("08:00", "20:00")
+CHECK_INTERVAL_MINUTES = int(os.getenv("CHECK_INTERVAL_MINUTES", "720"))
