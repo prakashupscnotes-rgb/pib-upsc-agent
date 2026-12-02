@@ -791,13 +791,13 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
                 <span class="yt-intro-mode-chip" id="yt-intro-mode-chip">🖥️ Desktop</span>
             </div>
             <div class="yt-intro-actions">
-                <button type="button" class="yt-intro-btn" id="yt-intro-sound-btn">🔇 Sound</button>
+                <button type="button" class="yt-intro-btn" id="yt-intro-sound-btn">🔊 Sound</button>
                 <button type="button" class="yt-intro-btn" id="yt-intro-fs-btn">⛶ Fullscreen</button>
                 <button type="button" class="yt-intro-btn skip" id="yt-intro-skip-btn">Skip Intro →</button>
             </div>
         </div>
         <div class="yt-intro-stage" id="yt-intro-stage">
-            <video id="yt-launch-intro-video" autoplay muted playsinline preload="auto" disablePictureInPicture></video>
+            <video id="yt-launch-intro-video" autoplay playsinline preload="auto" disablePictureInPicture></video>
         </div>
         <div class="yt-intro-progress-wrap">
             <div class="yt-intro-meta-row">
@@ -833,12 +833,29 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
         return (pw.innerWidth <= 767) || (pw.innerHeight > pw.innerWidth);
     }}
 
+    function unlockAudioOnGesture(ev) {{
+        if (closed) return;
+        if (ev && ev.target && (
+            (skipBtn && (ev.target === skipBtn || skipBtn.contains(ev.target))) ||
+            (soundBtn && (ev.target === soundBtn || soundBtn.contains(ev.target)))
+        )) return;
+        vid.muted = false;
+        vid.volume = 1.0;
+        soundBtn.textContent = "🔊 Sound";
+        var p = vid.play();
+        if (p && p.catch) p.catch(function() {{}});
+        overlay.removeEventListener("pointerdown", unlockAudioOnGesture);
+        pd.removeEventListener("keydown", unlockAudioOnGesture);
+    }}
+
     function closeIntro() {{
         if (closed) return;
         closed = true;
         if (safetyTimer) clearTimeout(safetyTimer);
         pw.removeEventListener("resize", handleResize);
         pw.removeEventListener("orientationchange", handleResize);
+        overlay.removeEventListener("pointerdown", unlockAudioOnGesture);
+        pd.removeEventListener("keydown", unlockAudioOnGesture);
         try {{
             if (pd.documentElement) pd.documentElement.dataset.ytIntroDone = token;
             if (pd.fullscreenElement && pd.exitFullscreen) {{
@@ -870,9 +887,21 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
                 try {{ vid.currentTime = Math.min(resumeAt, Math.max(0, (vid.duration || 10) - 0.3)); }} catch (e) {{}}
             }});
         }}
+        vid.muted = false;
+        vid.volume = 1.0;
+        soundBtn.textContent = "🔊 Sound";
         var playPromise = vid.play();
         if (playPromise && playPromise.catch) {{
-            playPromise.catch(function() {{}});
+            playPromise.catch(function() {{
+                if (closed) return;
+                // Browser blocked unmuted autoplay on cold load: keep playing cleanly and unmute on first tap
+                vid.muted = true;
+                soundBtn.textContent = "🔇 Tap Sound";
+                overlay.addEventListener("pointerdown", unlockAudioOnGesture);
+                pd.addEventListener("keydown", unlockAudioOnGesture);
+                var mp = vid.play();
+                if (mp && mp.catch) mp.catch(function() {{}});
+            }});
         }}
     }}
 
@@ -899,7 +928,14 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
 
     soundBtn.addEventListener("click", function(ev) {{
         ev.stopPropagation();
+        overlay.removeEventListener("pointerdown", unlockAudioOnGesture);
+        pd.removeEventListener("keydown", unlockAudioOnGesture);
         vid.muted = !vid.muted;
+        if (!vid.muted) {{
+            vid.volume = 1.0;
+            var p = vid.play();
+            if (p && p.catch) p.catch(function() {{}});
+        }}
         soundBtn.textContent = vid.muted ? "🔇 Sound" : "🔊 Sound";
     }});
 
