@@ -147,6 +147,10 @@ def _sel(parents: list, suffix: str = "") -> str:
 
 _HDR_PARENTS = _sibling_hblock_selectors("hdr-bar-anchor")
 _NAV_PARENTS = _sibling_hblock_selectors("nav-tabs-anchor")
+_SHORTS_CTRL_PARENTS = _sibling_hblock_selectors("shorts-ctrl-anchor")
+
+_SHORTS_CTRL_ROW_SEL = _sel(_SHORTS_CTRL_PARENTS)
+_SHORTS_CTRL_COL_SEL = _sel(_SHORTS_CTRL_PARENTS, " > div[data-testid='stColumn']")
 
 _HDR_ROW_SEL = _sel(_HDR_PARENTS)
 _HDR_COL_SEL = _sel(_HDR_PARENTS, " > div[data-testid='stColumn']")
@@ -213,6 +217,10 @@ st.markdown(f"""
         height: 2.1rem !important;
     }}
     img {{ max-width: 100% !important; height: auto !important; }}
+    iframe, div[data-testid="stIFrame"], div[data-testid="stIFrame"] > iframe {{
+        width: 100% !important;
+        max-width: 100% !important;
+    }}
 
     /* 1. Compact Header Strip (Brand + Streak + YouTube alongside Vault, Ops & Shorts Controls) */
     {_HDR_ROW_SEL} {{
@@ -636,9 +644,35 @@ st.markdown(f"""
             flex: 1 1 100% !important;
             min-width: 100% !important;
         }}
+        {_SHORTS_CTRL_ROW_SEL} {{
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+        }}
+        {_SHORTS_CTRL_COL_SEL} {{
+            flex: 1 1 100% !important;
+            min-width: 100% !important;
+            width: 100% !important;
+        }}
+        iframe, div[data-testid="stIFrame"], div[data-testid="stIFrame"] > iframe,
+        div.stElementContainer:has(iframe), div[data-testid="stLayoutWrapper"]:has(iframe) {{
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+        }}
+        [data-testid="stPills"], [data-testid="stPills"] > div {{
+            max-width: 100% !important;
+            flex-wrap: wrap !important;
+        }}
         iframe {{
             height: 530px !important;
             min-height: 480px !important;
+        }}
+        {_sel(_sibling_hblock_selectors("shorts-frame-anchor"), " iframe")},
+        div.stElementContainer:has(.shorts-frame-anchor) + div[data-testid="stLayoutWrapper"] iframe,
+        div[data-testid="stLayoutWrapper"]:has(.shorts-frame-anchor) + div[data-testid="stLayoutWrapper"] iframe,
+        div.stElementContainer:has(.shorts-frame-anchor) + div iframe {{
+            height: clamp(470px, 71dvh, 580px) !important;
+            min-height: 460px !important;
         }}
     }}
 </style>
@@ -796,7 +830,22 @@ st.sidebar.caption("⏱️ Auto-Extract: 08:00 AM & 08:00 PM IST")
 # =========================================================================
 # 3. SHORTS / EXPLAINER PRESENTATION MODE (Hides Chrome for Short Recording)
 # =========================================================================
+def _resolve_browser_img_src(img_url: str) -> str:
+    """Resolves local static/root assets cleanly to inline data URIs alongside HTTPS URLs."""
+    raw = (img_url or "").strip()
+    if raw and not raw.lower().startswith(("http://", "https://", "data:")):
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        for cand in (raw, os.path.join(base_dir, raw), os.path.join(base_dir, os.path.basename(raw))):
+            if os.path.exists(cand) and os.path.isfile(cand):
+                ext = os.path.splitext(cand)[1].lower().lstrip(".") or "jpeg"
+                mime = "png" if ext == "png" else "jpeg"
+                with open(cand, "rb") as fh:
+                    return f"data:image/{mime};base64," + base64.b64encode(fh.read()).decode("ascii")
+    return media_verifier.ensure_https_image(raw)
+
+
 def _render_shorts_explainer_studio():
+    st.markdown('<span class="shorts-ctrl-anchor"></span>', unsafe_allow_html=True)
     ctrl1, ctrl2 = st.columns([2, 1])
     with ctrl1:
         deck_choice = st.pills(
@@ -811,7 +860,7 @@ def _render_shorts_explainer_studio():
     slides_payload = []
     if deck_choice == "Wildlife & Forest HD":
         for sp in portal_content.SPECIES_IN_NEWS:
-            hd = media_verifier.fetch_wikipedia_hd_original(sp.get("wiki_title", sp["name"]), sp["image_url"])
+            hd = _resolve_browser_img_src(media_verifier.fetch_wikipedia_hd_original(sp.get("wiki_title", sp["name"]), sp["image_url"]))
             slides_payload.append({
                 "badge": f"IUCN: {sp['iucn_status']} · {sp['wpa_schedule']}",
                 "pyq": sp.get("pyq_tag", "UPSC Wildlife Focus"),
@@ -823,7 +872,7 @@ def _render_shorts_explainer_studio():
             })
     elif deck_choice == "India Ramsar Wetlands":
         for rs in geography_atlas.INDIA_RAMSAR_SITES:
-            hd = media_verifier.fetch_wikipedia_hd_original(rs["animal_wiki"])
+            hd = _resolve_browser_img_src(media_verifier.fetch_wikipedia_hd_original(rs["animal_wiki"]))
             slides_payload.append({
                 "badge": f"RAMSAR · {rs['state']} · IUCN: {rs['iucn']}",
                 "pyq": rs.get("pyq_tag", "UPSC Ramsar Focus"),
@@ -835,8 +884,7 @@ def _render_shorts_explainer_studio():
             })
     else:
         for art in database.get_recent_articles(limit=12):
-            raw_i = art.get("image_url") or ""
-            hd = raw_i if (not raw_i.startswith("http") and os.path.exists(raw_i)) else media_verifier.ensure_https_image(raw_i)
+            hd = _resolve_browser_img_src(art.get("image_url") or "")
             slides_payload.append({
                 "badge": f"{art.get('gs_paper', 'GS-2')} · {_clean_source_short(art.get('source_name', 'PIB'))}",
                 "pyq": art.get("subject_group", "Current Affairs"),
@@ -852,43 +900,136 @@ def _render_shorts_explainer_studio():
     <html>
     <head>
     <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
     <style>
-      * {{ box-sizing: border-box; }}
-      body {{ margin:0; padding:8px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#020617; color:#f8fafc; }}
+      * {{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }}
+      html, body {{
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: transparent;
+        color: #f8fafc;
+      }}
+      body {{
+        padding: 4px 0;
+        display: flex;
+        align-items: stretch;
+        justify-content: center;
+      }}
       .studio-stage {{
-        max-width: 460px;
-        margin: 0 auto;
+        position: relative;
+        width: 100%;
+        max-width: 440px;
+        height: 100%;
         background: #0f172a;
         border: 2px solid #f59e0b;
-        border-radius: 22px;
+        border-radius: 20px;
         overflow: hidden;
-        box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+        box-shadow: 0 18px 46px rgba(0,0,0,0.55);
+        display: flex;
+        flex-direction: column;
       }}
-      .seg-row {{ display:grid; gap:4px; padding:10px 12px 6px 12px; }}
-      .seg {{ height:4px; border-radius:999px; background:#334155; }}
+      .seg-row {{ flex: 0 0 auto; display:grid; gap:4px; padding:8px 12px 4px 12px; position:relative; z-index:7; }}
+      .seg {{ height:3.5px; border-radius:999px; background:#334155; }}
       .seg.on {{ background:#f59e0b; }}
       .top-tag-bar {{
-        display:flex; justify-content:space-between; align-items:center; padding:4px 14px 8px 14px; font-size:11.5px; font-weight:800; color:#fde047;
+        flex: 0 0 auto;
+        display:flex; justify-content:space-between; align-items:center;
+        padding:2px 12px 6px 12px; font-size:11px; font-weight:800; color:#fde047;
+        position: relative; z-index: 7;
       }}
-      .hero-box {{ position:relative; width:100%; height:290px; background:#020617; }}
+      .hero-box {{
+        flex: 0 0 clamp(148px, 32vh, 248px);
+        position:relative; width:100%; background:#020617; overflow:hidden;
+      }}
       .hero-box img {{ width:100%; height:100%; object-fit:cover; image-rendering:-webkit-optimize-contrast; display:block; }}
-      .hero-grad {{ position:absolute; inset:auto 0 0 0; height:80px; background:linear-gradient(180deg, transparent, #0f172a); }}
-      .content-box {{ padding: 4px 18px 16px 18px; }}
-      .pill {{ display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; margin:0 5px 6px 0; }}
+      .hero-grad {{ position:absolute; inset:auto 0 0 0; height:64px; background:linear-gradient(180deg, transparent, #0f172a); }}
+      .content-box {{
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 4px 15px 8px 15px;
+        scrollbar-width: thin;
+      }}
+      .pill {{ display:inline-block; padding:2.5px 8px; border-radius:999px; font-size:10.5px; font-weight:800; margin:0 5px 5px 0; }}
       .p-red {{ background:#ef4444; color:#fff; }}
       .p-gold {{ background:#fef3c7; color:#92400e; }}
-      .title {{ font-size:20px; font-weight:900; line-height:1.22; margin:4px 0; color:#ffffff; }}
-      .sub {{ font-size:12px; font-style:italic; color:#38bdf8; margin-bottom:8px; font-weight:600; }}
-      .body {{ font-size:13.5px; line-height:1.5; color:#e2e8f0; margin-bottom:10px; }}
-      .cue {{ background:#1e293b; border-left:4px solid #10b981; padding:8px 10px; border-radius:8px; font-size:12px; color:#a7f3d0; }}
-      .controls {{ display:flex; justify-content:space-between; align-items:center; padding:10px 16px 14px 16px; border-top:1px solid #1e293b; }}
-      button {{ background:#1e293b; color:#fff; border:1px solid #475569; border-radius:999px; padding:7px 14px; font-size:12px; font-weight:800; cursor:pointer; }}
-      button.play {{ background:#f59e0b; color:#0f172a; border-color:#fbbf24; }}
+      .title {{ font-size:18px; font-weight:900; line-height:1.2; margin:3px 0; color:#ffffff; }}
+      .sub {{ font-size:11.5px; font-style:italic; color:#38bdf8; margin-bottom:6px; font-weight:600; }}
+      .body {{ font-size:12.8px; line-height:1.45; color:#e2e8f0; margin-bottom:8px; }}
+      .cue {{ background:#1e293b; border-left:4px solid #10b981; padding:7px 9px; border-radius:8px; font-size:11.5px; line-height:1.38; color:#a7f3d0; }}
+      .tap-hint-bar {{
+        flex: 0 0 auto;
+        text-align: center;
+        font-size: 10px;
+        font-weight: 700;
+        color: #94a3b8;
+        padding: 2px 8px;
+        background: rgba(15, 23, 42, 0.85);
+      }}
+      .controls {{
+        flex: 0 0 auto;
+        display:flex; justify-content:space-between; align-items:center; gap:6px;
+        padding:8px 12px 10px 12px; border-top:1px solid #1e293b;
+        background: #0f172a;
+        position: relative; z-index: 10;
+      }}
+      .ctrl-btn {{ background:#1e293b; color:#fff; border:1px solid #475569; border-radius:999px; padding:6px 12px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap; }}
+      .ctrl-btn.play {{ background:#f59e0b; color:#0f172a; border-color:#fbbf24; }}
+
+      /* Invisible Left/Right Tap Navigation Zones (tap left -> Prev, tap right -> Next) */
+      .tap-zone {{
+        position: absolute;
+        top: 38px;
+        bottom: 62px;
+        width: 40%;
+        z-index: 6;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin: 0;
+        cursor: pointer;
+        outline: none;
+        display: flex;
+        align-items: center;
+      }}
+      .tap-left {{ left: 0; justify-content: flex-start; padding-left: 8px; }}
+      .tap-right {{ right: 0; justify-content: flex-end; padding-right: 8px; }}
+      .tap-flash {{
+        opacity: 0;
+        background: rgba(15, 23, 42, 0.72);
+        color: #fde047;
+        border: 1px solid rgba(253, 224, 71, 0.45);
+        border-radius: 999px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 900;
+        transition: opacity 0.18s ease;
+        pointer-events: none;
+      }}
+      .tap-zone.flashing .tap-flash {{ opacity: 1; }}
+      @media (max-width: 520px) {{
+        body {{ padding: 0; }}
+        .studio-stage {{ max-width: 100%; border-radius: 16px; }}
+        .hero-box {{ flex: 0 0 clamp(136px, 28vh, 200px); }}
+        .title {{ font-size: 16.5px; }}
+        .body {{ font-size: 12.2px; line-height: 1.4; }}
+        .cue {{ font-size: 11px; padding: 6px 8px; }}
+        .ctrl-btn {{ padding: 6px 10px; font-size: 11px; }}
+      }}
     </style>
     </head>
     <body>
-    <div class="studio-stage">
+    <div class="studio-stage" id="studioStage">
+      <button type="button" class="tap-zone tap-left" id="tapLeft" aria-label="Previous Feed" onclick="manualStep(-1, 'tapLeft')">
+        <span class="tap-flash">‹ Prev</span>
+      </button>
+      <button type="button" class="tap-zone tap-right" id="tapRight" aria-label="Next Feed" onclick="manualStep(1, 'tapRight')">
+        <span class="tap-flash">Next ›</span>
+      </button>
       <div class="seg-row" id="segRow"></div>
       <div class="top-tag-bar">
         <span>🦅 YOU TO UPSC (@youtoupsc)</span>
@@ -902,10 +1043,11 @@ def _render_shorts_explainer_studio():
         <div class="body" id="sBody"></div>
         <div class="cue" id="sHook"></div>
       </div>
+      <div class="tap-hint-bar">👈 Tap Left: Previous • Tap Right: Next 👉</div>
       <div class="controls">
-        <button onclick="step(-1)">◀ Prev</button>
-        <button class="play" id="btnToggle" onclick="togglePlay()">⏸ Auto-Playing ({pace_sec}s)</button>
-        <button onclick="step(1)">Next ▶</button>
+        <button type="button" class="ctrl-btn" onclick="manualStep(-1, 'tapLeft')">◀ Prev</button>
+        <button type="button" class="ctrl-btn play" id="btnToggle" onclick="togglePlay()">⏸ Auto ({pace_sec}s)</button>
+        <button type="button" class="ctrl-btn" onclick="manualStep(1, 'tapRight')">Next ▶</button>
       </div>
     </div>
     <script>
@@ -916,6 +1058,7 @@ def _render_shorts_explainer_studio():
       var paceMs = {pace_sec * 1000};
 
       function draw() {{
+        if (!slides.length) return;
         var s = slides[idx];
         var segs = document.getElementById("segRow");
         segs.style.gridTemplateColumns = "repeat(" + slides.length + ", 1fr)";
@@ -928,10 +1071,24 @@ def _render_shorts_explainer_studio():
         document.getElementById("sSub").textContent = s.sub;
         document.getElementById("sBody").textContent = s.body;
         document.getElementById("sHook").textContent = "🎙️ Script Hook: " + s.hook;
+        var contentEl = document.querySelector(".content-box");
+        if (contentEl) contentEl.scrollTop = 0;
       }}
       function step(delta) {{
+        if (!slides.length) return;
         idx = (idx + delta + slides.length) % slides.length;
         draw();
+      }}
+      function flashZone(zoneId) {{
+        var z = document.getElementById(zoneId);
+        if (!z) return;
+        z.classList.add("flashing");
+        setTimeout(function() {{ z.classList.remove("flashing"); }}, 260);
+      }}
+      function manualStep(delta, zoneId) {{
+        step(delta);
+        if (zoneId) flashZone(zoneId);
+        if (playing) startAuto();
       }}
       function startAuto() {{
         if (timer) clearInterval(timer);
@@ -941,21 +1098,40 @@ def _render_shorts_explainer_studio():
         playing = !playing;
         var b = document.getElementById("btnToggle");
         if (playing) {{
-          b.textContent = "⏸ Auto-Playing (" + ({pace_sec}) + "s)";
+          b.textContent = "⏸ Auto (" + ({pace_sec}) + "s)";
           b.classList.add("play");
           startAuto();
         }} else {{
           clearInterval(timer);
-          b.textContent = "▶ Resume Auto-Play";
+          b.textContent = "▶ Resume";
           b.classList.remove("play");
         }}
+      }}
+      document.addEventListener("keydown", function(ev) {{
+        if (ev.key === "ArrowLeft") manualStep(-1, "tapLeft");
+        else if (ev.key === "ArrowRight") manualStep(1, "tapRight");
+      }});
+      var stageEl = document.getElementById("studioStage");
+      var touchStartX = null;
+      if (stageEl) {{
+        stageEl.addEventListener("touchstart", function(ev) {{
+          if (ev.touches && ev.touches.length === 1) touchStartX = ev.touches[0].clientX;
+        }}, {{ passive: true }});
+        stageEl.addEventListener("touchend", function(ev) {{
+          if (touchStartX === null || !ev.changedTouches || !ev.changedTouches.length) return;
+          var dx = ev.changedTouches[0].clientX - touchStartX;
+          touchStartX = null;
+          if (dx > 45) manualStep(-1, "tapLeft");
+          else if (dx < -45) manualStep(1, "tapRight");
+        }}, {{ passive: true }});
       }}
       draw();
       startAuto();
     </script>
     </body>
     </html>"""
-    st.components.v1.html(shorts_html, height=640, scrolling=False)
+    st.markdown('<span class="shorts-frame-anchor"></span>', unsafe_allow_html=True)
+    st.components.v1.html(shorts_html, height=620, scrolling=False)
 
 
 if st.session_state["shorts_mode"]:
@@ -991,20 +1167,6 @@ def _render_tab_banner(theme_svg_key: str, title: str, subtitle: str, border_col
         </div>
     </div>
     """, unsafe_allow_html=True)
-
-
-def _resolve_browser_img_src(img_url: str) -> str:
-    """Resolves local static/root assets cleanly to inline data URIs alongside HTTPS URLs."""
-    raw = (img_url or "").strip()
-    if raw and not raw.lower().startswith(("http://", "https://", "data:")):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        for cand in (raw, os.path.join(base_dir, raw), os.path.join(base_dir, os.path.basename(raw))):
-            if os.path.exists(cand) and os.path.isfile(cand):
-                ext = os.path.splitext(cand)[1].lower().lstrip(".") or "jpeg"
-                mime = "png" if ext == "png" else "jpeg"
-                with open(cand, "rb") as fh:
-                    return f"data:image/{mime};base64," + base64.b64encode(fh.read()).decode("ascii")
-    return media_verifier.ensure_https_image(raw)
 
 
 def _render_hd_photo_box(img_url: str, caption: str):
