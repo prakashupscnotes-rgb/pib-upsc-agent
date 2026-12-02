@@ -138,6 +138,136 @@ def get_tab_banner_svg(key: str, size: int = 38) -> str:
     return raw.replace('width="36" height="36"', f'width="{size}" height="{size}"')
 
 
+# High-Detail Transparent Cutout Artworks for Zepto-Style Subject Cards (64x64)
+_ZEPTO_CARD_ART_SVGS = {
+    # All Feed: Crisp Folded Broadsheet Newspaper + Live Pulse Badge
+    "all": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="13" y="13" width="42" height="42" rx="6" fill="#cbd5e1" transform="rotate(-6 34 34)"/>
+      <rect x="10" y="10" width="43" height="44" rx="6" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
+      <rect x="14" y="14" width="35" height="8" rx="2.5" fill="#dc2626"/>
+      <circle cx="19" cy="18" r="2.2" fill="#fde047"/>
+      <rect x="23" y="16.5" width="21" height="3" rx="1" fill="#ffffff"/>
+      <rect x="14" y="25" width="16" height="14" rx="2.5" fill="#2563eb"/>
+      <path d="M16 36 L21 30 L25 34 L28 31 L29 36 Z" fill="#93c5fd"/>
+      <rect x="33" y="26" width="15" height="3" rx="1.2" fill="#0f172a"/>
+      <rect x="33" y="31" width="15" height="2.6" rx="1.2" fill="#475569"/>
+      <rect x="33" y="36" width="11" height="2.6" rx="1.2" fill="#64748b"/>
+      <rect x="14" y="42" width="34" height="3" rx="1.2" fill="#334155"/>
+      <rect x="14" y="47" width="26" height="3" rx="1.2" fill="#64748b"/>
+    </svg>""",
+
+    # Polity: Indian Parliament Rotunda & Golden Constitution Tome
+    "polity": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <path d="M10 26 C10 15 54 15 54 26 Z" fill="#f59e0b" stroke="#78350f" stroke-width="1.8"/>
+      <rect x="28" y="10" width="8" height="6" rx="2" fill="#b45309"/>
+      <line x1="32" y1="6" x2="32" y2="11" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+      <rect x="8" y="26" width="48" height="5" rx="1.5" fill="#fde68a" stroke="#92400e" stroke-width="1.4"/>
+      <rect x="12" y="31" width="40" height="17" fill="#fffbeb" stroke="#92400e" stroke-width="1.4"/>
+      <g fill="#d97706">
+        <rect x="15" y="31" width="4" height="17"/><rect x="22" y="31" width="4" height="17"/>
+        <rect x="30" y="31" width="4" height="17"/><rect x="38" y="31" width="4" height="17"/>
+        <rect x="45" y="31" width="4" height="17"/>
+      </g>
+      <rect x="7" y="48" width="50" height="5" rx="2" fill="#b45309"/>
+      <rect x="36" y="36" width="21" height="21" rx="3" fill="#1e3a8a" stroke="#f59e0b" stroke-width="1.6"/>
+      <circle cx="46.5" cy="46.5" r="5" fill="none" stroke="#f59e0b" stroke-width="1.4"/>
+      <circle cx="46.5" cy="46.5" r="1.4" fill="#f59e0b"/>
+    </svg>""",
+
+    # Sci & Tech: ISRO Tricolour Launch Rocket & Solar Satellite
+    "scitech": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <path d="M24 7 L31 19 V41 H17 V19 Z" fill="#f8fafc" stroke="#0284c7" stroke-width="1.8"/>
+      <path d="M24 7 L30 16 H18 Z" fill="#f97316"/>
+      <circle cx="24" cy="24" r="3.6" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.4"/>
+      <path d="M17 31 L10 41 L17 40 Z" fill="#16a34a" stroke="#14532d" stroke-width="1"/>
+      <path d="M31 31 L38 41 L31 40 Z" fill="#f97316" stroke="#9a3412" stroke-width="1"/>
+      <path d="M19.5 41.5 L24 56 L28.5 41.5 Z" fill="#f59e0b"/>
+      <path d="M21.5 41.5 L24 51 L26.5 41.5 Z" fill="#ef4444"/>
+      <g transform="rotate(-24 47 23)">
+        <rect x="43" y="18" width="8" height="10" rx="2" fill="#eab308" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="33" y="20" width="9" height="6" rx="1" fill="#0284c7" stroke="#0f172a" stroke-width="1.2"/>
+        <rect x="52" y="20" width="9" height="6" rx="1" fill="#0284c7" stroke="#0f172a" stroke-width="1.2"/>
+      </g>
+    </svg>""",
+
+    # World Affairs: 3D Earth Globe & Golden UN Olive Wreath
+    "world": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <circle cx="32" cy="30" r="19" fill="#0284c7" stroke="#0f172a" stroke-width="1.8"/>
+      <path d="M22 16 C27 18 28 24 23 27 C19 29 17 24 19 19 Z" fill="#4ade80"/>
+      <path d="M35 15 C42 17 46 25 41 31 C37 35 32 31 34 24 Z" fill="#4ade80"/>
+      <path d="M25 33 C31 35 33 43 27 46 C23 47 21 40 23 35 Z" fill="#22c55e"/>
+      <ellipse cx="32" cy="30" rx="19" ry="7" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
+      <ellipse cx="32" cy="30" rx="8" ry="19" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
+      <path d="M12 20 C6 31 11 47 27 54" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M52 20 C58 31 53 47 37 54" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round"/>
+    </svg>""",
+
+    # Wildlife: Bengal Tiger & Lush Forest Canopy
+    "wildlife": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <path d="M11 46 C6 33 12 21 22 18 C17 28 19 38 24 46 Z" fill="#16a34a"/>
+      <path d="M53 46 C58 33 52 21 42 18 C47 28 45 38 40 46 Z" fill="#15803d"/>
+      <path d="M17 20 L21 12 L27 17 H37 L43 12 L47 20 C51 28 50 43 41 50 C36 53 28 53 23 50 C14 43 13 28 17 20 Z" fill="#f97316" stroke="#111827" stroke-width="2"/>
+      <ellipse cx="32" cy="41" rx="9" ry="7" fill="#fef3c7"/>
+      <path d="M20 27 L26 29 M44 27 L38 29 M32 18 V24 M19 34 L24 35 M45 34 L40 35" stroke="#111827" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="25.5" cy="31" r="2.2" fill="#111827"/><circle cx="38.5" cy="31" r="2.2" fill="#111827"/>
+      <path d="M29 38 H35 L32 42 Z" fill="#db2777"/>
+    </svg>""",
+
+    # Karnataka KEA: Golden Vidhana Soudha & Red-Yellow State Sash
+    "kea": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="8" y="45" width="48" height="8" rx="2" fill="#dc2626"/>
+      <rect x="8" y="41" width="48" height="5" rx="1" fill="#facc15"/>
+      <path d="M22 26 C22 15 42 15 42 26 Z" fill="#f59e0b" stroke="#78350f" stroke-width="1.6"/>
+      <circle cx="32" cy="11" r="2.4" fill="#dc2626"/>
+      <line x1="32" y1="11" x2="32" y2="17" stroke="#78350f" stroke-width="2"/>
+      <rect x="12" y="26" width="40" height="15" rx="1.5" fill="#fef3c7" stroke="#92400e" stroke-width="1.6"/>
+      <path d="M13 26 C13 21 21 21 21 26 Z" fill="#fbbf24" stroke="#92400e" stroke-width="1.2"/>
+      <path d="M43 26 C43 21 51 21 51 26 Z" fill="#fbbf24" stroke="#92400e" stroke-width="1.2"/>
+      <g fill="#b45309">
+        <rect x="16" y="30" width="4" height="7" rx="1"/><rect x="24" y="30" width="4" height="7" rx="1"/>
+        <rect x="30" y="29" width="4" height="9" rx="1"/><rect x="36" y="30" width="4" height="7" rx="1"/>
+        <rect x="44" y="30" width="4" height="7" rx="1"/>
+      </g>
+    </svg>""",
+
+    # Ramsar & Maps: Glowing Wetland Water, Lotus & Map Pin
+    "maps": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <path d="M10 47 Q21 42 32 47 Q43 52 54 47" fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>
+      <path d="M14 53 Q23 49 32 53 Q41 57 50 53" fill="none" stroke="#14b8a6" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M32 9 C22 9 16 16.5 16 25 C16 36.5 32 48 32 48 C32 48 48 36.5 48 25 C48 16.5 42 9 32 9 Z" fill="#0d9488" stroke="#0f172a" stroke-width="1.8"/>
+      <circle cx="32" cy="24" r="7" fill="#ffffff"/>
+      <circle cx="32" cy="24" r="3" fill="#ef4444"/>
+      <path d="M41 44 C43 38 49 38 51 44 C47 45 45 45 41 44 Z" fill="#f472b6"/>
+    </svg>""",
+
+    # Static Core: Colorful Isometric Stack of NCERT & Atlas Books
+    "static": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="11" y="39" width="42" height="12" rx="3" fill="#2563eb" stroke="#0f172a" stroke-width="1.6"/>
+      <rect x="16" y="42" width="32" height="5" rx="1.5" fill="#ffffff"/>
+      <rect x="14" y="26" width="39" height="12" rx="3" fill="#dc2626" stroke="#0f172a" stroke-width="1.6"/>
+      <rect x="19" y="29" width="29" height="5" rx="1.5" fill="#fef3c7"/>
+      <rect x="11" y="13" width="38" height="12" rx="3" fill="#16a34a" stroke="#0f172a" stroke-width="1.6"/>
+      <rect x="16" y="16" width="26" height="5" rx="1.5" fill="#dcfce7"/>
+      <path d="M40 13 V25 L43.5 22 L47 25 V13 Z" fill="#f59e0b"/>
+    </svg>""",
+
+    # Daily Quiz: Shining Golden Trophy & OMR Checklist
+    "quiz": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="10" y="14" width="24" height="32" rx="4" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+      <path d="M15 24 L18 27 L24 20" fill="none" stroke="#16a34a" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M15 34 L18 37 L24 30" fill="none" stroke="#16a34a" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M33 13 H53 V24 C53 31 48.5 36 43 36 C37.5 36 33 31 33 24 Z" fill="#f59e0b" stroke="#78350f" stroke-width="1.6"/>
+      <path d="M33 16 H29 C29 22 31 25 33 25 M53 16 H57 C57 22 55 25 53 25" fill="none" stroke="#d97706" stroke-width="2"/>
+      <rect x="41" y="36" width="4" height="9" fill="#b45309"/>
+      <rect x="35" y="45" width="16" height="6" rx="2" fill="#92400e"/>
+    </svg>""",
+}
+
+
+def get_zepto_card_art_uri(key: str) -> str:
+    return _svg_data_uri(_ZEPTO_CARD_ART_SVGS.get(key, _ZEPTO_CARD_ART_SVGS["all"]))
+
+
 # ---------------------------------------------------------------------------
 # 2. Tab-Specific Custom Mouse Cursors (28x28 Crisp SVG Data-URIs)
 # ---------------------------------------------------------------------------

@@ -114,35 +114,81 @@ quota_count = habit_state["quota_count"]
 quota_target = habit_state["quota_target"]
 streak_days = habit_state["streak_days"]
 
-# Core Study Tabs (ONE unified colorful bar with custom SVG above full non-truncated label; Vault & Ops moved cleanly to top header)
+# Core Study Tabs (ONE unified Zepto-Style Bento Card Navigation Bar; Vault, Ops & Shorts moved to top header)
 CORE_TABS = [
-    ("🏛️ All Updates", "all", "All Feed", "#eff6ff", "#93c5fd", "#dbeafe", "#2563eb"),
-    ("🏛️ Polity", "polity", "Polity", "#eef2ff", "#a5b4fc", "#e0e7ff", "#4338ca"),
-    ("🚀 Sci & Tech", "scitech", "Sci & Tech", "#ecfeff", "#67e8f9", "#cffafe", "#0284c7"),
-    ("🌐 International", "world", "World Affairs", "#f0f9ff", "#7dd3fc", "#e0f2fe", "#0369a1"),
-    ("🐾 Wildlife", "wildlife", "Wildlife", "#ecfdf5", "#6ee7b7", "#d1fae5", "#059669"),
-    ("🟡 Karnataka", "kea", "Karnataka", "#fffbeb", "#fcd34d", "#fef3c7", "#d97706"),
-    ("🗺️ Maps", "maps", "Ramsar & Maps", "#f0fdfa", "#5eead4", "#ccfbf1", "#0d9488"),
-    ("📚 Static Core", "static", "Static Core", "#fef2f2", "#fca5a5", "#fee2e2", "#dc2626"),
-    ("📝 Practice Quiz", "quiz", "Daily Quiz", "#f7fee7", "#bef264", "#ecfccb", "#65a30d"),
+    ("🏛️ All Updates", "all", "All Feed", "Live Feed", "linear-gradient(155deg, #ffffff 0%, #dbeafe 100%)", "#93c5fd", "linear-gradient(155deg, #eff6ff 0%, #bfdbfe 100%)", "#2563eb", "#1d4ed8"),
+    ("🏛️ Polity", "polity", "Polity", "GS-II Law", "linear-gradient(155deg, #ffffff 0%, #e0e7ff 100%)", "#a5b4fc", "linear-gradient(155deg, #eef2ff 0%, #c7d2fe 100%)", "#4338ca", "#3730a3"),
+    ("🚀 Sci & Tech", "scitech", "Sci & Tech", "ISRO Tech", "linear-gradient(155deg, #ffffff 0%, #cffafe 100%)", "#67e8f9", "linear-gradient(155deg, #ecfeff 0%, #a5f3fc 100%)", "#0284c7", "#0369a1"),
+    ("🌐 International", "world", "World Affairs", "Global IR", "linear-gradient(155deg, #ffffff 0%, #e0f2fe 100%)", "#7dd3fc", "linear-gradient(155deg, #f0f9ff 0%, #bae6fd 100%)", "#0369a1", "#075985"),
+    ("🐾 Wildlife", "wildlife", "Wildlife", "Eco IUCN", "linear-gradient(155deg, #ffffff 0%, #d1fae5 100%)", "#6ee7b7", "linear-gradient(155deg, #ecfdf5 0%, #a7f3d0 100%)", "#059669", "#047857"),
+    ("🟡 Karnataka", "kea", "Karnataka", "KEA PYQ", "linear-gradient(155deg, #ffffff 0%, #fef3c7 100%)", "#fcd34d", "linear-gradient(155deg, #fef3c7 0%, #fde68a 100%)", "#d97706", "#b45309"),
+    ("🗺️ Maps", "maps", "Ramsar & Maps", "Live Map", "linear-gradient(155deg, #ffffff 0%, #ccfbf1 100%)", "#5eead4", "linear-gradient(155deg, #f0fdfa 0%, #99f6e4 100%)", "#0d9488", "#0f766e"),
+    ("📚 Static Core", "static", "Static Core", "Core Book", "linear-gradient(155deg, #ffffff 0%, #fee2e2 100%)", "#fca5a5", "linear-gradient(155deg, #fee2e2 0%, #fecaca 100%)", "#dc2626", "#b91c1c"),
+    ("📝 Practice Quiz", "quiz", "Daily Quiz", "PYQ Quiz", "linear-gradient(155deg, #ffffff 0%, #ecfccb 100%)", "#bef264", "linear-gradient(155deg, #ecfccb 0%, #d9f99d 100%)", "#65a30d", "#4d7c0f"),
 ]
 
+
+def _sibling_hblock_selectors(anchor_cls: str) -> list:
+    """Matches Streamlit stHorizontalBlock both directly and when wrapped inside stLayoutWrapper (Streamlit 1.67+)."""
+    anchors = (
+        f"div.stElementContainer:has(.{anchor_cls})",
+        f"div[data-testid='stLayoutWrapper']:has(.{anchor_cls})",
+    )
+    targets = (
+        "div[data-testid='stHorizontalBlock']",
+        "div[data-testid='stLayoutWrapper'] > div[data-testid='stHorizontalBlock']",
+    )
+    return [f"{a} + {t}" for a in anchors for t in targets]
+
+
+def _sel(parents: list, suffix: str = "") -> str:
+    return ", ".join(f"{p}{suffix}" for p in parents)
+
+
+_HDR_PARENTS = _sibling_hblock_selectors("hdr-bar-anchor")
+_NAV_PARENTS = _sibling_hblock_selectors("nav-tabs-anchor")
+
+_HDR_ROW_SEL = _sel(_HDR_PARENTS)
+_HDR_COL_SEL = _sel(_HDR_PARENTS, " > div[data-testid='stColumn']")
+_HDR_COL1_SEL = _sel(_HDR_PARENTS, " > div[data-testid='stColumn']:first-child")
+_HDR_BTN_SEL = _sel(_HDR_PARENTS, " button")
+
+_NAV_ROW_SEL = _sel(_NAV_PARENTS)
+_NAV_COL_SEL = _sel(_NAV_PARENTS, " > div[data-testid='stColumn']")
+_NAV_STBTN_SEL = _sel(_NAV_PARENTS, " div[data-testid='stButton']")
+_NAV_BTN_SEL = _sel(_NAV_PARENTS, " button")
+_NAV_BTN_HOVER_SEL = _sel(_NAV_PARENTS, " button:hover")
+_NAV_BTN_DIV_SEL = _sel(_NAV_PARENTS, " button > div")
+_NAV_BTN_TEXT_SEL = _sel(_NAV_PARENTS, " button [data-testid='stMarkdownContainer'], ") + _sel(_NAV_PARENTS, " button [data-testid='stMarkdownEllipsis'], ") + _sel(_NAV_PARENTS, " button p")
+_NAV_BTN_P_SEL = _sel(_NAV_PARENTS, " button p")
+_NAV_BTN_BEFORE_SEL = _sel(_NAV_PARENTS, " button::before")
+_NAV_BTN_AFTER_SEL = _sel(_NAV_PARENTS, " button::after")
+
 _tab_css_rules = []
-for _idx, (_, _svg_key, _, _bg_idle, _bd_idle, _bg_act, _bd_act) in enumerate(CORE_TABS, 1):
-    _uri = thematic_assets.get_story_icon_uri(_svg_key)
+for _idx, (_, _svg_key, _, _badge_txt, _bg_idle, _bd_idle, _bg_act, _bd_act, _badge_col) in enumerate(CORE_TABS, 1):
+    _uri = thematic_assets.get_zepto_card_art_uri(_svg_key)
+    _col_btn = _sel(_NAV_PARENTS, f" > div[data-testid='stColumn']:nth-child({_idx}) button")
+    _col_before = _sel(_NAV_PARENTS, f" > div[data-testid='stColumn']:nth-child({_idx}) button::before")
+    _col_after = _sel(_NAV_PARENTS, f" > div[data-testid='stColumn']:nth-child({_idx}) button::after")
+    _col_active = _sel(_NAV_PARENTS, f" > div[data-testid='stColumn']:nth-child({_idx}) button:is([kind='primary'], [data-testid='stBaseButton-primary'])")
     _tab_css_rules.append(f"""
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child({_idx}) button {{
+    {_col_btn} {{
         background: {_bg_idle} !important;
         border: 1.5px solid {_bd_idle} !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child({_idx}) button::before {{
+    {_col_before} {{
+        content: "{_badge_txt}" !important;
+        color: {_badge_col} !important;
+        border-color: {_bd_idle} !important;
+    }}
+    {_col_after} {{
         background: url("{_uri}") center/contain no-repeat !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child({_idx}) button[kind="primary"] {{
+    {_col_active} {{
         background: {_bg_act} !important;
         border: 2.5px solid {_bd_act} !important;
-        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12) !important;
-        transform: translateY(-1px);
+        box-shadow: 0 0 0 3px {_bd_idle}66, 0 8px 18px rgba(15, 23, 42, 0.14) !important;
+        transform: translateY(-3px) !important;
     }}""")
 _tab_css_blob = "\n".join(_tab_css_rules)
 
@@ -169,7 +215,7 @@ st.markdown(f"""
     img {{ max-width: 100% !important; height: auto !important; }}
 
     /* 1. Compact Header Strip (Brand + Streak + YouTube alongside Vault, Ops & Shorts Controls) */
-    div.stElementContainer:has(.hdr-bar-anchor) + div[data-testid="stHorizontalBlock"] {{
+    {_HDR_ROW_SEL} {{
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 14px;
@@ -182,8 +228,8 @@ st.markdown(f"""
     .yt-brand-inline {{
         display: flex;
         align-items: center;
-        gap: 9px;
-        flex-wrap: wrap;
+        gap: 8px;
+        flex-wrap: nowrap;
     }}
     .yt-logo-sm {{
         width: 34px;
@@ -194,19 +240,20 @@ st.markdown(f"""
         flex-shrink: 0;
     }}
     .yt-title-sm {{
-        font-size: 1.06rem;
-        font-weight: 900;
-        color: #0f172a;
-        margin: 0;
-        line-height: 1.1;
-        white-space: nowrap;
+        font-size: 1.08rem !important;
+        font-weight: 900 !important;
+        color: #0f172a !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        line-height: 1.15 !important;
+        white-space: nowrap !important;
     }}
     .yt-sync-pill {{
         background: #dcfce7;
         color: #166534;
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         font-weight: 700;
-        padding: 2px 8px;
+        padding: 2px 7px;
         border-radius: 999px;
         white-space: nowrap;
     }}
@@ -214,9 +261,9 @@ st.markdown(f"""
         background: #fff7ed;
         color: #c2410c;
         border: 1px solid #fed7aa;
-        font-size: 0.74rem;
+        font-size: 0.72rem;
         font-weight: 800;
-        padding: 3px 9px;
+        padding: 3px 8px;
         border-radius: 999px;
         white-space: nowrap;
     }}
@@ -235,7 +282,7 @@ st.markdown(f"""
         text-decoration: none !important;
         white-space: nowrap;
     }}
-    div.stElementContainer:has(.hdr-bar-anchor) + div[data-testid="stHorizontalBlock"] button {{
+    {_HDR_BTN_SEL} {{
         min-height: 36px !important;
         padding: 4px 10px !important;
         border-radius: 999px !important;
@@ -245,59 +292,96 @@ st.markdown(f"""
         text-decoration: none !important;
     }}
 
-    /* 2. Single Colorful Study Tab Bar (Icon Centered Above Full Name, Zero Truncation, Zero Underline) */
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] {{
-        display: flex !important;
-        flex-direction: row !important;
-        flex-wrap: nowrap !important;
-        overflow-x: auto !important;
-        gap: 8px !important;
-        padding: 4px 2px 10px 2px !important;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
+    /* 2. Zepto-Style Bento Subject Card Strip (Desktop 9-col row -> Tablet/Mobile 3x3 neat grid) */
+    {_NAV_ROW_SEL} {{
+        display: grid !important;
+        grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
+        gap: 9px !important;
+        padding: 4px 2px 12px 2px !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"]::-webkit-scrollbar {{
-        display: none;
+    {_NAV_COL_SEL} {{
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
-        flex: 1 0 auto !important;
-        min-width: max-content !important;
-        width: auto !important;
+    {_NAV_STBTN_SEL} {{
+        width: 100% !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] button {{
+    {_NAV_BTN_SEL} {{
+        position: relative !important;
         display: flex !important;
         flex-direction: column !important;
-        align-items: center !important;
-        justify-content: center !important;
-        gap: 5px !important;
-        padding: 9px 14px !important;
-        min-height: 76px !important;
+        align-items: flex-start !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+        padding: 10px 9px 8px 9px !important;
+        min-height: 104px !important;
         width: 100% !important;
-        border-radius: 14px !important;
-        white-space: nowrap !important;
+        border-radius: 16px !important;
+        overflow: hidden !important;
+        text-align: left !important;
+        white-space: normal !important;
         text-decoration: none !important;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05) !important;
-        transition: transform 0.16s ease, box-shadow 0.16s ease !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] button:hover {{
-        transform: translateY(-2px);
-        box-shadow: 0 6px 14px rgba(15, 23, 42, 0.10) !important;
+    {_NAV_BTN_HOVER_SEL} {{
+        transform: translateY(-2px) !important;
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12) !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] button::before {{
-        content: "" !important;
-        display: block !important;
-        width: 30px !important;
-        height: 30px !important;
-        flex-shrink: 0 !important;
+    {_NAV_BTN_DIV_SEL} {{
+        order: 1 !important;
+        position: relative !important;
+        z-index: 3 !important;
+        width: 100% !important;
+        display: flex !important;
+        justify-content: flex-start !important;
     }}
-    div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] button p {{
-        font-size: 0.78rem !important;
-        font-weight: 800 !important;
+    {_NAV_BTN_TEXT_SEL} {{
+        overflow: visible !important;
+        text-overflow: clip !important;
+        white-space: normal !important;
+        max-width: 100% !important;
+    }}
+    {_NAV_BTN_P_SEL} {{
+        font-size: 0.80rem !important;
+        font-weight: 900 !important;
         color: #0f172a !important;
-        white-space: nowrap !important;
+        text-align: left !important;
         margin: 0 !important;
         line-height: 1.15 !important;
+        letter-spacing: -0.15px !important;
         text-decoration: none !important;
+    }}
+    {_NAV_BTN_BEFORE_SEL} {{
+        order: 2 !important;
+        position: relative !important;
+        z-index: 3 !important;
+        margin-top: auto !important;
+        display: inline-block !important;
+        background: rgba(255, 255, 255, 0.94) !important;
+        border: 1px solid rgba(15, 23, 42, 0.10) !important;
+        border-radius: 999px !important;
+        padding: 1.5px 6px !important;
+        font-size: 0.56rem !important;
+        font-weight: 800 !important;
+        line-height: 1.25 !important;
+        white-space: nowrap !important;
+        max-width: calc(100% - 38px) !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }}
+    {_NAV_BTN_AFTER_SEL} {{
+        content: "" !important;
+        position: absolute !important;
+        right: 3px !important;
+        bottom: 3px !important;
+        width: 44px !important;
+        height: 44px !important;
+        pointer-events: none !important;
+        z-index: 1 !important;
+        filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.16)) !important;
     }}
     {_tab_css_blob}
 
@@ -482,13 +566,71 @@ st.markdown(f"""
         margin-bottom: 14px;
     }}
 
-    /* Mobile & Tablet Responsive Rules */
+    /* Tablet & Mobile Responsive Rules (Neat 3-Col Zepto Bento Grid + Compact Header Row) */
+    @media (max-width: 1080px) {{
+        {_NAV_ROW_SEL} {{
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 9px !important;
+        }}
+    }}
     @media (max-width: 768px) {{
         .yt-sync-pill {{ display: none; }}
         .hd-photo-frame {{ height: 200px; }}
-        div.stElementContainer:has(.nav-tabs-anchor) + div[data-testid="stHorizontalBlock"] button {{
-            min-height: 68px !important;
-            padding: 7px 11px !important;
+        .yt-logo-sm {{ width: 30px !important; height: 30px !important; }}
+        .yt-title-sm {{ font-size: 0.96rem !important; }}
+        .yt-brand-inline {{ justify-content: space-between !important; width: 100% !important; min-height: 34px !important; padding: 2px 0 !important; margin: 0 !important; }}
+        {_HDR_ROW_SEL} {{
+            display: grid !important;
+            grid-template-columns: 1.32fr 0.80fr 0.96fr 1.12fr !important;
+            grid-template-rows: auto auto !important;
+            row-gap: 10px !important;
+            column-gap: 5px !important;
+            padding: 9px 9px !important;
+        }}
+        {_HDR_COL_SEL} {{
+            width: 100% !important;
+            min-width: 0 !important;
+            height: auto !important;
+            flex: none !important;
+        }}
+        {_HDR_COL1_SEL} {{
+            grid-column: 1 / -1 !important;
+            min-height: 34px !important;
+        }}
+        {_HDR_COL1_SEL} * {{
+            margin-bottom: 0 !important;
+        }}
+        {_HDR_BTN_SEL},
+        .yt-cta-inline {{
+            font-size: 0.69rem !important;
+            padding: 4px 4px !important;
+            min-height: 32px !important;
+        }}
+        {_HDR_BTN_SEL} * {{
+            overflow: visible !important;
+            text-overflow: clip !important;
+        }}
+        {_NAV_ROW_SEL} {{
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 7px !important;
+        }}
+        {_NAV_BTN_SEL} {{
+            min-height: 98px !important;
+            padding: 8px 8px 7px 8px !important;
+        }}
+        {_NAV_BTN_P_SEL} {{
+            font-size: 0.76rem !important;
+        }}
+        {_NAV_BTN_BEFORE_SEL} {{
+            font-size: 0.54rem !important;
+            padding: 1.5px 5px !important;
+            max-width: calc(100% - 36px) !important;
+        }}
+        {_NAV_BTN_AFTER_SEL} {{
+            width: 42px !important;
+            height: 42px !important;
+            right: 3px !important;
+            bottom: 3px !important;
         }}
         div[data-testid="stHorizontalBlock"]:has(img, .static-card, .species-card, .atlas-card, .hd-photo-frame) > div[data-testid="stColumn"] {{
             flex: 1 1 100% !important;
@@ -525,7 +667,9 @@ start_cloud_background_monitor()
 
 # App Navigation, Shorts Mode & Popup Toggle Session States
 if "active_nav_tab" not in st.session_state:
-    st.session_state["active_nav_tab"] = "🏛️ All Updates"
+    st.session_state["active_nav_tab"] = st.session_state.get("active_tab", "🏛️ All Updates")
+if "active_tab" not in st.session_state:
+    st.session_state["active_tab"] = st.session_state["active_nav_tab"]
 if "shorts_mode" not in st.session_state:
     st.session_state["shorts_mode"] = False
 if "open_traps" not in st.session_state:
@@ -558,25 +702,31 @@ _logo_src = _logo_data_uri("logo.png")
 _logo_html = f'<img src="{_logo_src}" class="yt-logo-sm" alt="You to Upsc" />' if _logo_src else '<span>🦅</span>'
 
 st.markdown('<span class="hdr-bar-anchor"></span>', unsafe_allow_html=True)
-hdr_brand, hdr_vault, hdr_ops, hdr_shorts, hdr_yt = st.columns([4.2, 1.15, 0.85, 1.05, 1.1])
+hdr_brand, hdr_vault, hdr_ops, hdr_shorts, hdr_yt = st.columns([4.7, 1.15, 0.85, 1.05, 1.05])
 with hdr_brand:
     st.markdown(f"""
     <div class="yt-brand-inline">
-        {_logo_html}
-        <h1 class="yt-title-sm">{portal_content.CHANNEL_NAME}</h1>
-        <span class="yt-sync-pill">⚡ 8AM/8PM Auto</span>
-        <span class="streak-badge">🔥 {streak_days}d Streak</span>
+        <div style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+            {_logo_html}
+            <span class="yt-title-sm">{portal_content.CHANNEL_NAME}</span>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+            <span class="yt-sync-pill">⚡ 8AM/8PM Auto</span>
+            <span class="streak-badge">🔥 {streak_days}d Streak</span>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 with hdr_vault:
     if st.button(f"🔖 Vault ({len(vault_ids)})", key="hdr_vault_btn", type="primary" if active_tab == "🔖 GS Vault" else "secondary", use_container_width=True):
         st.session_state["shorts_mode"] = False
         st.session_state["active_nav_tab"] = "🔖 GS Vault"
+        st.session_state["active_tab"] = "🔖 GS Vault"
         st.rerun()
 with hdr_ops:
     if st.button("🛡️ Ops", key="hdr_ops_btn", type="primary" if active_tab == "🛡️ Overhead Flow Path" else "secondary", use_container_width=True):
         st.session_state["shorts_mode"] = False
         st.session_state["active_nav_tab"] = "🛡️ Overhead Flow Path"
+        st.session_state["active_tab"] = "🛡️ Overhead Flow Path"
         st.rerun()
 with hdr_shorts:
     if st.button("✖ Exit Shorts" if st.session_state["shorts_mode"] else "🎬 Shorts", key="hdr_shorts_btn", type="primary" if st.session_state["shorts_mode"] else "secondary", use_container_width=True):
@@ -814,15 +964,16 @@ if st.session_state["shorts_mode"]:
 
 
 # =========================================================================
-# 4. ONE SINGLE COLORFUL TAB BAR (Custom SVG Centered Above Full Name)
+# 4. ZEPTO-STYLE SUBJECT CARDS (Single Responsive Navigation Bar)
 # =========================================================================
 st.markdown('<span class="nav-tabs-anchor"></span>', unsafe_allow_html=True)
 tab_cols = st.columns(len(CORE_TABS))
-for idx, (tab_key, _, label, *_colors) in enumerate(CORE_TABS):
+for idx, (tab_key, _, label, *_rest) in enumerate(CORE_TABS):
     with tab_cols[idx]:
         is_active = active_tab == tab_key
         if st.button(label, key=f"nav_tab_{idx}", type="primary" if is_active else "secondary", use_container_width=True):
             st.session_state["active_nav_tab"] = tab_key
+            st.session_state["active_tab"] = tab_key
             st.rerun()
 
 
@@ -842,8 +993,22 @@ def _render_tab_banner(theme_svg_key: str, title: str, subtitle: str, border_col
     """, unsafe_allow_html=True)
 
 
+def _resolve_browser_img_src(img_url: str) -> str:
+    """Resolves local static/root assets cleanly to inline data URIs alongside HTTPS URLs."""
+    raw = (img_url or "").strip()
+    if raw and not raw.lower().startswith(("http://", "https://", "data:")):
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        for cand in (raw, os.path.join(base_dir, raw), os.path.join(base_dir, os.path.basename(raw))):
+            if os.path.exists(cand) and os.path.isfile(cand):
+                ext = os.path.splitext(cand)[1].lower().lstrip(".") or "jpeg"
+                mime = "png" if ext == "png" else "jpeg"
+                with open(cand, "rb") as fh:
+                    return f"data:image/{mime};base64," + base64.b64encode(fh.read()).decode("ascii")
+    return media_verifier.ensure_https_image(raw)
+
+
 def _render_hd_photo_box(img_url: str, caption: str):
-    safe_img = html.escape(img_url or media_verifier.ensure_https_image(""))
+    safe_img = html.escape(_resolve_browser_img_src(img_url))
     safe_cap = html.escape(caption or "")
     st.markdown(f"""
     <div class="hd-photo-frame">
