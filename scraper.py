@@ -110,7 +110,17 @@ PAYWALL_NOISE = [
     "this article is only available for subscribers",
     "to enjoy additional benefits",
     "free trial",
-    "express premium"
+    "express premium",
+    "unlock these with subscription",
+    "opinions and more",
+    "the view from india",
+    "looking at world affairs from the indian perspective",
+    "first day first show",
+    "science for all",
+    "sign up for free",
+    "newsletter from the hindu",
+    "get curated updates",
+    "read our e-paper",
 ]
 
 def clean_paywall_and_whitespace(text: str) -> str:
@@ -118,7 +128,7 @@ def clean_paywall_and_whitespace(text: str) -> str:
     if not text:
         return ""
     for noise in PAYWALL_NOISE:
-        text = re.sub(re.escape(noise) + r"[^\n]*(?:\n|$)", " ", text, flags=re.IGNORECASE)
+        text = re.sub(re.escape(noise) + r"[^\n.!?]*[.!?]?(?:\s*\n|$)?", " ", text, flags=re.IGNORECASE)
     # Fix missing spaces between lowercase+Uppercase from stripped HTML tags (e.g., HealthAyush -> Health. Ayush)
     text = re.sub(r'([a-z])([A-Z][a-z]{2,})', r'\1. \2', text)
     text = re.sub(r'[ \t]+', ' ', text)

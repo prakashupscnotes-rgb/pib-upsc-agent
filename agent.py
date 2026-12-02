@@ -98,6 +98,24 @@ _TABLOID_ZERO_YIELD_PATTERNS = [
     "actor",
     "actress",
     "viral video",
+    "arrested with",
+    "mdma",
+    "ganja",
+    "brandishing weapons",
+    "arrest three for",
+    "arrest two for",
+    "stabbed to death",
+    "booked for assault",
+    "suicide note",
+    "death by drowning",
+    "another loc story",
+    "returned ex-militant",
+    "police piece together",
+    "on satna accident",
+    "shot dead",
+    "murder",
+    "road mishap",
+    "fatal crash",
 ]
 
 # Deterministic GS-aligned headline upgrades for long/noisy source titles
@@ -470,3 +488,210 @@ class UPSCNewsAgent:
             "prelims_facts": prelims_str,
             "mains_pointer": mains_dimension
         }
+
+    def generate_mcq_for_article(self, article: Dict[str, Any], use_llm: bool = True) -> Dict[str, Any]:
+        """Builds a statement-based UPSC/KEA Prelims MCQ strictly from an ingested article."""
+        pid = str(article.get("pib_id") or "").strip()
+        title = (article.get("title") or "").strip()
+        summary = (article.get("short_summary") or "").strip()
+        ministry = (article.get("ministry") or "Government of India").strip()
+        gs_paper = (article.get("gs_paper") or "GS-2").strip()
+        if gs_paper.lower() == "none":
+            gs_paper = "GS-2"
+        subject_group = (article.get("subject_group") or "General").strip()
+        prelims_facts = (article.get("prelims_facts") or "").strip()
+        pub_date = (article.get("published_date") or "").strip()
+        main_pillar = (article.get("main_pillar") or "National").strip()
+
+        if not pid or not title:
+            return {}
+        bad, _ = is_low_yield_tabloid(title, summary)
+        if bad:
+            return {}
+
+        mcq_id = "dyn_" + re.sub(r"[^a-zA-Z0-9_]", "_", pid)[:48]
+        tag = f"{gs_paper} · {subject_group.upper()}"
+
+        if use_llm and self.client:
+            prompt = f"""
+Create ONE UPSC Prelims / KEA statement-based MCQ strictly grounded in this verified news card (English only):
+Title: {title}
+Ministry / Authority: {ministry}
+GS Paper / Subject: {gs_paper} / {subject_group}
+Summary: {summary}
+Key Facts: {prelims_facts}
+
+Rules:
+- Use classic UPSC format: "With reference to ..., consider the following statements:\\n1. ...\\n2. ...\\nWhich of the statements given above is/are correct?"
+- Exactly 4 options: ["1 only", "2 only", "Both 1 and 2", "Neither 1 nor 2"] (or accurate option codes matching your statements).
+- Include 1 subtle conceptual or institutional trap in one statement OR make both true where warranted.
+- Keep "explanation" to 2 crisp sentences citing exact facts.
+Respond ONLY with valid JSON:
+{{
+  "question": "...",
+  "options": ["1 only", "2 only", "Both 1 and 2", "Neither 1 nor 2"],
+  "correct_index": 0,
+  "explanation": "..."
+}}
+"""
+            for model_name in ["gemini-2.0-flash", "gemini-1.5-flash"]:
+                try:
+                    resp = self.client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            temperature=0.3,
+                        ),
+                    )
+                    txt = (resp.text or "").strip()
+                    if txt.startswith("```json"):
+                        txt = txt[7:]
+                    if txt.endswith("```"):
+                        txt = txt[:-3]
+                    parsed = json.loads(txt.strip())
+                    opts = parsed.get("options") or []
+                    cidx = int(parsed.get("correct_index", -1))
+                    if (
+                        isinstance(opts, list)
+                        and len(opts) == 4
+                        and 0 <= cidx <= 3
+                        and parsed.get("question")
+                        and parsed.get("explanation")
+                    ):
+                        return {
+                            "mcq_id": mcq_id,
+                            "article_pib_id": pid,
+                            "tag": tag,
+                            "subject_group": subject_group,
+                            "question": parsed["question"].strip(),
+                            "options": [str(o).strip() for o in opts],
+                            "correct_index": cidx,
+                            "explanation": parsed["explanation"].strip(),
+                            "source_title": title,
+                            "published_date": pub_date,
+                        }
+                except Exception:
+                    continue
+
+        # Deterministic UPSC Statement-Trap Builder
+        try:
+            import scraper as _scr_clean
+            summary_cleaned = _scr_clean.clean_paywall_and_whitespace(summary)
+        except Exception:
+            summary_cleaned = summary
+        clean_summary_text = re.sub(r"([a-z])([A-Z]{2,}[a-z]*|[A-Z][a-z]{2,})", r"\1. \2", summary_cleaned)
+        clean_summary_sents = [
+            s.strip()
+            for s in re.split(r"(?<=[.!?])\s+", clean_summary_text)
+            if len(s.strip()) > 25
+            and "focuses on statutory mandate" not in s.lower()
+            and not any(bad_p in s.lower() for bad_p in ["unlock these", "subscription", "world affairs from the indian", "sign up for free", "newsletter"])
+        ]
+        s1_core = clean_summary_sents[0] if clean_summary_sents else f"It pertains to recent developments under {title}."
+        if len(s1_core) > 220:
+            s1_core = re.sub(r"\b(the|a|an|at|in|on|of|for|to|by|and|with)$", "", s1_core[:215].rsplit(" ", 1)[0], flags=re.I).strip().rstrip(" ,;:-") + "."
+
+        bullet_lines = [
+            re.sub(r"^[•\-\s]+", "", re.sub(r"\*\*(.+?)\*\*", r"\1", ln)).strip()
+            for ln in prelims_facts.splitlines()
+            if ln.strip()
+        ]
+        static_line = next((b for b in bullet_lines if "static linkage" in b.lower()), "")
+        metric_line = next((b for b in bullet_lines if "benchmark" in b.lower() or "metric" in b.lower()), "")
+        exam_line = next((b for b in bullet_lines if "exam focus" in b.lower()), "")
+
+        fact_extra = ""
+        if len(clean_summary_sents) >= 2:
+            fact_extra = clean_summary_sents[1]
+        for cand in [metric_line, static_line, exam_line]:
+            c_clean = re.sub(r"^(Static Linkage|Key Benchmark|Exam Focus|Nodal Authority)\s*:\s*", "", cand, flags=re.I).strip()
+            if c_clean and "directly maps to" not in c_clean.lower() and "primary " not in c_clean.lower():
+                fact_extra = c_clean
+                break
+        if not fact_extra or "directly maps to" in fact_extra.lower():
+            fact_extra = f"The primary nodal ministry or reporting agency associated with this update is {ministry}."
+        if len(fact_extra) > 220:
+            fact_extra = re.sub(r"\b(the|a|an|at|in|on|of|for|to|by|and|with)$", "", fact_extra[:215].rsplit(" ", 1)[0], flags=re.I).strip().rstrip(" ,;:-") + "."
+        if not fact_extra.endswith("."):
+            fact_extra += "."
+
+        # Plausible close-domain ministry swap for trap options
+        m_low = ministry.lower()
+        if any(k in m_low for k in ["defence", "military", "drdo"]):
+            trap_ministry = "Ministry of Home Affairs (CAPF Wing)"
+        elif any(k in m_low for k in ["atomic", "space", "isro", "science", "electronics", "it", "telecom"]):
+            trap_ministry = "Ministry of Statistics and Programme Implementation"
+        elif any(k in m_low for k in ["environment", "forest", "climate"]):
+            trap_ministry = "Ministry of Mines & Mineral Resources"
+        elif any(k in m_low for k in ["health", "ayush", "social", "education", "women"]):
+            trap_ministry = "Ministry of Corporate Affairs"
+        elif any(k in m_low for k in ["finance", "commerce", "economy", "corporate"]):
+            trap_ministry = "Ministry of Parliamentary Affairs"
+        elif "karnataka" in m_low or "karnataka" in main_pillar.lower():
+            trap_ministry = "NITI Aayog's Central Inter-State Secretariat alone"
+        else:
+            trap_ministry = "Ministry of Culture and Tourism"
+
+        variant = sum(ord(ch) for ch in pid) % 3
+        if variant == 0:
+            # 1 only (Stmt 2 swaps nodal ministry)
+            stmt1 = s1_core
+            stmt2 = f"The nodal institutional authority cited for this development is {trap_ministry}."
+            correct_idx = 0
+            expl = (
+                f"Statement 1 is accurate based on {gs_paper} briefing ({title}). "
+                f"Statement 2 is incorrect: the concerned authority is {ministry}, NOT {trap_ministry}."
+            )
+        elif variant == 1:
+            # Both 1 and 2
+            stmt1 = s1_core
+            stmt2 = fact_extra
+            correct_idx = 2
+            expl = f"Both statements are correct. {fact_extra} Nodal authority: {ministry}."
+        else:
+            # 2 only (Stmt 1 misattributes implementation exclusively)
+            stmt1 = f"It is administered exclusively by {trap_ministry} without involvement from {ministry}."
+            stmt2 = fact_extra
+            correct_idx = 1
+            expl = (
+                f"Statement 1 is incorrect because {ministry} is the key concerned authority. "
+                f"Statement 2 is correct: {fact_extra}"
+            )
+
+        question_text = (
+            f"With reference to recent {gs_paper} developments on '{title[:110]}', consider the following statements:\n"
+            f"1. {stmt1}\n"
+            f"2. {stmt2}\n"
+            f"Which of the statements given above is/are correct?"
+        )
+        return {
+            "mcq_id": mcq_id,
+            "article_pib_id": pid,
+            "tag": tag,
+            "subject_group": subject_group,
+            "question": question_text,
+            "options": ["1 only", "2 only", "Both 1 and 2", "Neither 1 nor 2"],
+            "correct_index": correct_idx,
+            "explanation": expl,
+            "source_title": title,
+            "published_date": pub_date,
+        }
+
+
+def ensure_fresh_daily_mcqs(limit: int = 12, use_llm: bool = True) -> int:
+    """Generates and stores fresh statement-based MCQs for newest articles lacking them."""
+    import database
+
+    candidates = database.get_articles_missing_mcqs(limit=limit * 2)
+    if not candidates:
+        return 0
+    agent_inst = UPSCNewsAgent()
+    created = 0
+    for art in candidates:
+        mcq = agent_inst.generate_mcq_for_article(art, use_llm=use_llm)
+        if mcq and database.save_daily_mcq(mcq):
+            created += 1
+            if created >= limit:
+                break
+    return created

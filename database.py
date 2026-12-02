@@ -82,6 +82,22 @@ def init_db():
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS daily_mcqs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            mcq_id TEXT UNIQUE NOT NULL,
+            article_pib_id TEXT,
+            tag TEXT NOT NULL,
+            subject_group TEXT DEFAULT 'General',
+            question TEXT NOT NULL,
+            options_json TEXT NOT NULL,
+            correct_index INTEGER NOT NULL DEFAULT 0,
+            explanation TEXT NOT NULL,
+            source_title TEXT DEFAULT '',
+            published_date TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
     # Add columns if upgrading existing database
     for col, col_type in [
         ("subject_group", "TEXT DEFAULT 'General'"),
@@ -586,6 +602,117 @@ def save_cached_hd_image(query_key: str, image_url: str):
     )
     conn.commit()
     conn.close()
+
+
+def save_daily_mcq(mcq: Dict[str, Any]) -> bool:
+    """Persists a freshly generated statement-based UPSC/KEA MCQ linked to an ingested article."""
+    if not mcq or not mcq.get("mcq_id") or not mcq.get("question") or not mcq.get("options"):
+        return False
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        """
+        INSERT INTO daily_mcqs (
+            mcq_id, article_pib_id, tag, subject_group, question,
+            options_json, correct_index, explanation, source_title, published_date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(mcq_id) DO UPDATE SET
+            tag = excluded.tag,
+            subject_group = excluded.subject_group,
+            question = excluded.question,
+            options_json = excluded.options_json,
+            correct_index = excluded.correct_index,
+            explanation = excluded.explanation,
+            source_title = excluded.source_title,
+            published_date = excluded.published_date
+        """,
+        (
+            str(mcq["mcq_id"]),
+            str(mcq.get("article_pib_id") or ""),
+            str(mcq.get("tag") or "FRESH CURRENT AFFAIRS"),
+            str(mcq.get("subject_group") or "General"),
+            str(mcq["question"]),
+            json.dumps(list(mcq["options"]), ensure_ascii=False),
+            int(mcq.get("correct_index", 0)),
+            str(mcq.get("explanation") or ""),
+            str(mcq.get("source_title") or ""),
+            str(mcq.get("published_date") or ""),
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def get_latest_daily_mcqs(limit: int = 30, subject_filter: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Fetches newest generated Current Affairs MCQs ordered latest-first."""
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    query = "SELECT * FROM daily_mcqs"
+    params: List[Any] = []
+    if subject_filter and subject_filter not in ("All", "All Subjects"):
+        query += " WHERE subject_group LIKE ? OR tag LIKE ?"
+        params.extend([f"%{subject_filter}%", f"%{subject_filter}%"])
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(limit)
+    c.execute(query, tuple(params))
+    rows = c.fetchall()
+    conn.close()
+    results = []
+    for r in rows:
+        try:
+            opts = json.loads(r["options_json"])
+        except Exception:
+            opts = []
+        if not isinstance(opts, list) or len(opts) < 2:
+            continue
+        results.append(
+            {
+                "id": r["mcq_id"],
+                "article_pib_id": r["article_pib_id"] or "",
+                "tag": r["tag"],
+                "subject_group": r["subject_group"] or "General",
+                "question": r["question"],
+                "options": opts,
+                "correct_index": int(r["correct_index"] or 0),
+                "explanation": r["explanation"] or "",
+                "source_title": r["source_title"] or "",
+                "published_date": r["published_date"] or "",
+                "created_at": r["created_at"] or "",
+            }
+        )
+    return results
+
+
+def get_articles_missing_mcqs(limit: int = 12) -> List[Dict[str, Any]]:
+    """Returns newest relevant English articles that do not yet have a dynamic daily MCQ."""
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        """
+        SELECT a.* FROM articles a
+        LEFT JOIN daily_mcqs m ON a.pib_id = m.article_pib_id
+        WHERE a.is_relevant = 1 AND m.id IS NULL
+        ORDER BY a.id DESC
+        LIMIT ?
+        """,
+        (limit * 2,),
+    )
+    rows = c.fetchall()
+    conn.close()
+    out = []
+    for r in rows:
+        d = dict(r)
+        t = d.get("title", "")
+        if any("\u0900" <= ch <= "\u0d7f" for ch in t) or "à¤" in t:
+            continue
+        out.append(d)
+        if len(out) >= limit:
+            break
+    return out
 
 
 if __name__ == "__main__":

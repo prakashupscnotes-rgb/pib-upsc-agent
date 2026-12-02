@@ -257,69 +257,25 @@ def get_map_data() -> Dict[str, Any]:
     """Returns rivers, dams, 31-district datasets, World/India hotspots, and live news geo-pins."""
     rivers_data = [
         {
-            "name": "Cauvery (Kaveri) River",
-            "flow_dir": "Talakaveri (Kodagu) -> KRS Dam -> Srirangapatna -> Shivanasamudra -> Bay of Bengal",
-            "color": "#0284c7",
-            "weight": 5,
-            "coords": [
-                [12.38, 75.49], [12.37, 75.74], [12.45, 75.96], [12.55, 76.25],
-                [12.427, 76.573], [12.42, 76.69], [12.30, 77.17], [12.25, 77.45],
-                [12.05, 77.75], [11.80, 77.80], [11.14, 79.85]
-            ],
-            "dams": ["Krishna Raja Sagara (KRS)", "Mettur Dam (TN)"],
-            "facts": "Longest river of South India / Lifeline of Karnataka & TN. Adjudicated under Inter-State River Water Disputes Act 1956."
-        },
-        {
-            "name": "Krishna River",
-            "flow_dir": "Mahabaleshwar -> Belagavi -> Almatti Dam -> Narayanpur Dam -> Bay of Bengal",
-            "color": "#0369a1",
-            "weight": 5,
-            "coords": [
-                [16.70, 74.30], [16.50, 74.85], [16.331, 75.887], [16.32, 76.58],
-                [16.15, 77.30], [15.90, 78.23], [16.05, 78.90], [15.70, 80.80]
-            ],
-            "dams": ["Almatti Dam", "Basava Sagara (Narayanpur)"],
-            "facts": "Second largest peninsular river basin in India. Upper Krishna Project irrigates Vijayapura, Bagalkote, and Kalaburagi."
-        },
-        {
-            "name": "Tungabhadra River",
-            "flow_dir": "Koodli -> Harihar -> TB Dam (Hosapete) -> Hampi -> Krishna Confluence",
-            "color": "#0ea5e9",
-            "weight": 4,
-            "coords": [
-                [14.02, 75.68], [14.28, 75.72], [14.51, 75.80], [15.00, 76.05],
-                [15.258, 76.339], [15.33, 76.46], [15.65, 76.90], [15.80, 77.50], [15.90, 78.23]
-            ],
-            "dams": ["Tungabhadra Dam (Hosapete)"],
-            "facts": "Major tributary of Krishna; crucial irrigation lifeline for Kalyana Karnataka & Vijayanagara."
-        },
-        {
-            "name": "Sharavathi River (West Flowing)",
-            "flow_dir": "Ambuthirtha -> Linganamakki Dam -> Jog Falls -> Honnavar (Arabian Sea)",
-            "color": "#0891b2",
-            "weight": 4,
-            "coords": [[13.71, 75.25], [14.179, 74.839], [14.228, 74.812], [14.24, 74.65], [14.28, 74.45]],
-            "dams": ["Linganamakki Dam", "Gerusoppa Dam"],
-            "facts": "Entire basin lies inside Karnataka. Powers Sharavathi Hydroelectric station near Jog Falls (253m)."
-        },
-        {
-            "name": "Kali River (West Flowing)",
-            "flow_dir": "Diggi -> Dandeli -> Supa Dam -> Karwar (Arabian Sea)",
-            "color": "#06b6d4",
-            "weight": 4,
-            "coords": [[15.22, 74.37], [15.24, 74.62], [15.275, 74.536], [14.90, 74.30], [14.82, 74.13]],
-            "dams": ["Supa Dam", "Kadra Dam", "Kodasalli Dam"],
-            "facts": "Runs through Kali Tiger Reserve to Karwar Bay (INS Kadamba Project Seabird)."
-        },
-        {
-            "name": "Netravati River (West Flowing)",
-            "flow_dir": "Kudremukh -> Dharmasthala -> Uppinangadi -> Mangaluru (Arabian Sea)",
-            "color": "#14b8a6",
-            "weight": 4,
-            "coords": [[13.13, 75.30], [12.95, 75.38], [12.84, 75.25], [12.87, 74.85]],
-            "dams": ["Yettinahole Diversion Weir"],
-            "facts": "Lifeline of Dakshina Kannada; Kumaradhara confluence at Uppinangadi."
+            "id": rv["id"],
+            "name": rv["name"],
+            "region": rv["region"],
+            "flow_direction": rv["flow_direction"],
+            "drainage": rv["drainage"],
+            "length_km": rv["length_km"],
+            "origin": rv["origin"],
+            "mouth": rv["mouth"],
+            "tributaries": rv["tributaries"],
+            "flow_dir": f"{rv['origin']} -> {rv['mouth']}",
+            "color": rv["color"],
+            "weight": rv["weight"],
+            "coords": rv["coords"],
+            "dams": [rv["dams"]],
+            "speciality": rv["speciality"].replace("**", ""),
+            "pyq_tag": rv["pyq_tag"],
+            "facts": rv["speciality"].replace("**", ""),
         }
+        for rv in geography_atlas.RIVERS_EAST_WEST_CATALOG
     ]
 
     dams_data = [
@@ -433,6 +389,8 @@ def get_interactive_map_html() -> str:
     nation_live_cnt = sum(1 for x in data["live_news_places"] if x["scope"] in ("Nation", "Karnataka"))
     ramsar_cnt = len(data["ramsar_sites"])
     ka_prot_cnt = len(data["ka_protected"])
+    east_riv_cnt = sum(1 for r in data["rivers"] if r.get("flow_direction") == "East-Flowing")
+    west_riv_cnt = sum(1 for r in data["rivers"] if r.get("flow_direction") == "West-Flowing")
 
     pin_cur_uri = thematic_assets._svg_data_uri(thematic_assets._CURSOR_SVGS["maps_def"][0])
     mag_cur_uri = thematic_assets._svg_data_uri(thematic_assets._CURSOR_SVGS["maps_ptr"][0])
@@ -664,19 +622,25 @@ def get_interactive_map_html() -> str:
                     🇮🇳 India ({nation_live_cnt}+)
                 </button>
                 <button class="scope-btn active" id="btn-kar" onclick="toggleGroup('kar')">
-                    🟡 Districts & Rivers
+                    🟡 KA Districts & Dams
+                </button>
+                <button class="scope-btn active" id="btn-east" style="border-color:#2563eb;" onclick="toggleGroup('east')">
+                    ➡️ East Rivers ({east_riv_cnt})
+                </button>
+                <button class="scope-btn active" id="btn-west" style="border-color:#10b981;" onclick="toggleGroup('west')">
+                    ⬅️ West Rivers ({west_riv_cnt})
                 </button>
                 <button class="scope-btn active" id="btn-kaprot" style="border-color:#10b981;" onclick="toggleGroup('kaprot')">
                     🌳 KA Protected & Wetlands ({ka_prot_cnt})
                 </button>
             </div>
             <div class="search-wrap">
-                <input type="text" id="placeSearch" class="search-input" placeholder="Search city, country, Ramsar site or animal..." onkeyup="filterAndJump(event)" />
+                <input type="text" id="placeSearch" class="search-input" placeholder="Search river, city, dam, Ramsar site or animal..." onkeyup="filterAndJump(event)" />
                 <select id="viewPreset" class="preset-select" onchange="jumpViewport(this.value)">
                     <option value="india">🇮🇳 Focus: India & World</option>
+                    <option value="karnataka">🟡 Focus: Karnataka Rivers & Protected</option>
                     <option value="ramsar">🦩 India Ramsar Wetlands</option>
                     <option value="world">🌍 Full World View</option>
-                    <option value="karnataka">🟡 Focus: Karnataka Protected</option>
                 </select>
             </div>
         </div>
@@ -684,13 +648,13 @@ def get_interactive_map_html() -> str:
         <div class="legend-bar">
             <div class="legend-dots">
                 <span class="dot-item"><span class="dot" style="background:#ef4444;"></span>Live Current Affairs</span>
+                <span class="dot-item"><span class="dot" style="background:#2563eb;"></span>East-Flowing Rivers (Delta)</span>
+                <span class="dot-item"><span class="dot" style="background:#10b981;"></span>West-Flowing Rivers (Estuary)</span>
                 <span class="dot-item"><span class="dot" style="background:#0d9488;"></span>India Ramsar Wetlands</span>
-                <span class="dot-item"><span class="dot" style="background:#16a34a;"></span>Karnataka Protected Areas</span>
-                <span class="dot-item"><span class="dot" style="background:#0284c7;"></span>World Straits</span>
-                <span class="dot-item"><span class="dot" style="background:#2563eb;"></span>India Passes</span>
+                <span class="dot-item"><span class="dot" style="background:#16a34a;"></span>KA Protected</span>
                 <span class="dot-item"><span class="dot" style="background:#f59e0b;"></span>31 Districts</span>
             </div>
-            <div><b>Google Maps API</b> · Tap any Ramsar pin for + Vault &amp; Quick MCQ</div>
+            <div><b>Google Maps API</b> · Click any river line or Ramsar pin for UPSC/KEA details</div>
         </div>
     </div>
 
@@ -712,6 +676,8 @@ def get_interactive_map_html() -> str:
             world: [],
             nation: [],
             kar: [],
+            east: [],
+            west: [],
             kaprot: []
         }};
         var groupVisible = {{
@@ -720,6 +686,8 @@ def get_interactive_map_html() -> str:
             world: true,
             nation: true,
             kar: true,
+            east: true,
+            west: true,
             kaprot: true
         }};
         var searchablePins = [];
@@ -849,20 +817,66 @@ def get_interactive_map_html() -> str:
                 searchablePins.push({{ text: (ind.name + " " + ind.category + " india").toLowerCase(), marker: marker, html: html, lat: ind.lat, lng: ind.lon }});
             }});
 
-            // 4. Karnataka Flowing Rivers (Google Maps Polyline)
-            var arrowSymbol = {{ path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 2.5, strokeColor: "#0284c7" }};
+            // 4. India & Karnataka East-vs-West Flowing Rivers (Clickable Polylines + Directional Arrows)
             riversData.forEach(function(r) {{
+                var isWest = r.flow_direction === "West-Flowing";
                 var pathCoords = r.coords.map(function(pt) {{ return {{ lat: pt[0], lng: pt[1] }}; }});
+                var arrowSymbol = {{ path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 2.6, strokeColor: r.color || (isWest ? "#059669" : "#2563eb") }};
                 var poly = new google.maps.Polyline({{
                     path: pathCoords,
                     geodesic: true,
-                    strokeColor: r.color,
-                    strokeOpacity: 0.85,
-                    strokeWeight: r.weight,
-                    icons: [{{ icon: arrowSymbol, offset: "50%", repeat: "95px" }}],
+                    strokeColor: r.color || (isWest ? "#10b981" : "#2563eb"),
+                    strokeOpacity: 0.88,
+                    strokeWeight: r.weight || 4,
+                    icons: [{{ icon: arrowSymbol, offset: "25%", repeat: "110px" }}],
+                    clickable: true,
                     map: map
                 }});
-                groups.kar.push(poly);
+                var midPt = pathCoords[Math.floor(pathCoords.length / 2)] || pathCoords[0];
+                var rivBadgeBg = isWest ? "#d1fae5" : "#dbeafe";
+                var rivBadgeFg = isWest ? "#065f46" : "#1e40af";
+                var rivDirLabel = isWest ? "⬅️ WEST-FLOWING" : "➡️ EAST-FLOWING";
+                var rivHtml = "<div class='iw-card'>" +
+                    "<div class='iw-title'>🌊 " + escHtml(r.name) + "</div>" +
+                    "<span class='iw-badge' style='background:" + rivBadgeBg + ";color:" + rivBadgeFg + ";'>" + rivDirLabel + " · " + escHtml(r.region || "India") + "</span>" +
+                    "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>Length: " + escHtml(r.length_km || "Major Basin") + "</span>" +
+                    "<div class='iw-item' style='border-left-color:" + escHtml(r.color || "#2563eb") + ";'>" +
+                        "<b>🧭 Course:</b> " + escHtml(r.origin || "") + " ➔ " + escHtml(r.mouth || r.drainage || "") + "<br/>" +
+                        "<b>🏞️ Drainage:</b> " + escHtml(r.drainage || "") +
+                    "</div>" +
+                    "<div class='iw-item' style='border-left-color:#0d9488;margin-top:4px;'>" +
+                        "<b>✨ Speciality:</b> " + escHtml(r.speciality || r.facts || "") + "<br/>" +
+                        "<b>🔗 Tributaries / Projects:</b> " + escHtml(r.tributaries || "") + " | " + escHtml((r.dams || []).join(", ")) +
+                    "</div>" +
+                "</div>";
+                var rivMarker = new google.maps.Marker({{
+                    position: midPt,
+                    map: map,
+                    title: r.name + " (" + rivDirLabel + ")",
+                    icon: makeDotIcon(isWest ? "#10b981" : "#2563eb", 6.2),
+                    zIndex: 660
+                }});
+                rivMarker.addListener("click", function() {{ openIW(rivMarker, rivHtml); }});
+                poly.addListener("click", function(ev) {{
+                    if (ev && ev.latLng) {{
+                        rivMarker.setPosition(ev.latLng);
+                    }}
+                    openIW(rivMarker, rivHtml);
+                }});
+                if (isWest) {{
+                    groups.west.push(poly);
+                    groups.west.push(rivMarker);
+                }} else {{
+                    groups.east.push(poly);
+                    groups.east.push(rivMarker);
+                }}
+                searchablePins.push({{
+                    text: (r.name + " " + (r.region || "") + " " + (r.flow_direction || "") + " " + (r.tributaries || "") + " " + (r.drainage || "") + " river").toLowerCase(),
+                    marker: rivMarker,
+                    html: rivHtml,
+                    lat: midPt.lat,
+                    lng: midPt.lng
+                }});
             }});
 
             // 5. Karnataka Mega Dams

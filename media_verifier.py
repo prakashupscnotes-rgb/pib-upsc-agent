@@ -479,7 +479,15 @@ def fetch_wikipedia_hd_original(species_or_title: str, fallback_url: str = "") -
 
     try:
         db_hit = database.get_cached_hd_image(key)
-        if db_hit and db_hit.startswith("http") and not is_junk_or_generic_url(db_hit) and not db_hit.lower().endswith(".svg"):
+        is_polity_key = any(t in key for t in ["parliament", "lok sabha", "rajya sabha", "constitution", "polity"])
+        is_parl_img = db_hit and "view_of_lok_sabha_chamber" in db_hit.lower()
+        if (
+            db_hit
+            and db_hit.startswith("http")
+            and not is_junk_or_generic_url(db_hit)
+            and not db_hit.lower().endswith(".svg")
+            and (is_polity_key or not is_parl_img)
+        ):
             _HD_WIKI_CACHE[key] = db_hit
             return db_hit
     except Exception:
@@ -533,26 +541,34 @@ def fetch_wikipedia_hd_original(species_or_title: str, fallback_url: str = "") -
     if candidate_url and not check_image_health(candidate_url, timeout=6):
         candidate_url = ""
 
+    is_generic_fallback = False
     if not candidate_url:
         # Check curated HD Commons fallbacks, or verify provided fallback_url / Commons search
         for fk, fval in HD_SPECIES_FALLBACKS.items():
             if fk in key:
                 candidate_url = fval
                 break
-        if not candidate_url and fallback_url:
+        if not candidate_url:
+            commons_hit = search_commons_relevant_image(raw, raw)
+            if commons_hit and check_image_health(commons_hit, timeout=6):
+                candidate_url = commons_hit
+        if not candidate_url and fallback_url and fallback_url.strip().upper() != "SKIP":
             if fallback_url.startswith("http") and not is_junk_or_generic_url(fallback_url):
                 candidate_url = fallback_url
             else:
                 candidate_url = ensure_https_image(fallback_url)
+                is_generic_fallback = "view_of_lok_sabha_chamber" in (candidate_url or "").lower()
         if not candidate_url:
-            candidate_url = search_commons_relevant_image(raw, raw) or ensure_https_image("")
+            candidate_url = ensure_https_image("")
+            is_generic_fallback = True
 
     if candidate_url:
         _HD_WIKI_CACHE[key] = candidate_url
-        try:
-            database.save_cached_hd_image(key, candidate_url)
-        except Exception:
-            pass
+        if not is_generic_fallback:
+            try:
+                database.save_cached_hd_image(key, candidate_url)
+            except Exception:
+                pass
     return candidate_url
 
 

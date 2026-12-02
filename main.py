@@ -183,6 +183,24 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
                 if is_relevant:
                     relevant_found += 1
                     print(f"  -> ✅ RELEVANT: Tagged as {clean_gs} [{clean_subject}] | {verified_title[:50]}...")
+                    try:
+                        fresh_mcq = engine.generate_mcq_for_article(
+                            {
+                                "pib_id": prid,
+                                "title": verified_title,
+                                "ministry": clean_ministry,
+                                "gs_paper": clean_gs,
+                                "subject_group": clean_subject,
+                                "main_pillar": pillar_candidate,
+                                "short_summary": verified_summary,
+                                "prelims_facts": overhead_check["prelims_facts"],
+                                "published_date": actual_date,
+                            }
+                        )
+                        if fresh_mcq:
+                            database.save_daily_mcq(fresh_mcq)
+                    except Exception as e_mcq:
+                        print(f"  -> [MCQ] Notice: {e_mcq}")
 
                     # 6. Send via Telegram Bot strictly ONCE per unique story
                     if notifier.is_configured() and not already_sent:
@@ -222,6 +240,9 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
                 print(f"[Dedup] Cleaned {removed_dups} duplicate item(s).")
             print("[Overhead Inspector] Sweeping database for health & image verification...")
             media_verifier.OverheadInspector.audit_and_repair_all()
+            created_mcqs = agent.ensure_fresh_daily_mcqs(limit=12)
+            if created_mcqs:
+                print(f"[Daily MCQ] Generated {created_mcqs} fresh Prelims MCQ(s) from latest articles.")
         except Exception as e_ovh:
             print(f"[Overhead Inspector] Sweep notice: {e_ovh}")
 

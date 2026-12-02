@@ -28,6 +28,8 @@ import thematic_assets
 importlib.reload(thematic_assets)
 import wildlife_habitat
 importlib.reload(wildlife_habitat)
+import defence_space_catalog
+importlib.reload(defence_space_catalog)
 
 st.set_page_config(
     page_title="You to UPSC | KEA & UPSC Current Affairs Portal",
@@ -716,6 +718,10 @@ if "open_wildlife_mcqs" not in st.session_state:
     st.session_state["open_wildlife_mcqs"] = set()
 if "open_ramsar_mcqs" not in st.session_state:
     st.session_state["open_ramsar_mcqs"] = set()
+if "open_st_mcqs" not in st.session_state:
+    st.session_state["open_st_mcqs"] = set()
+if "open_river_mcqs" not in st.session_state:
+    st.session_state["open_river_mcqs"] = set()
 
 active_tab = st.session_state["active_nav_tab"]
 st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
@@ -1247,10 +1253,19 @@ def _dedupe_display_articles(raw_list):
 
 
 def _render_inline_mcq(mcq: dict, slot_key: str):
+    tag_safe = html.escape(str(mcq.get("tag") or "PRELIMS MCQ"))
+    q_safe = html.escape(str(mcq.get("question") or ""))
+    src_title = (mcq.get("source_title") or "").strip()
+    pub_date = (mcq.get("published_date") or "").strip()
+    meta_html = ""
+    if src_title:
+        date_bit = f" · {html.escape(pub_date)}" if pub_date else ""
+        meta_html = f'<div style="font-size:0.75rem;color:#0369a1;font-weight:700;margin-top:4px;">🆕 News Basis: {html.escape(src_title[:105])}{date_bit}</div>'
     st.markdown(f"""
     <div class="inline-mcq-card">
-        <span class="gs-badge">⚡ INLINE PRELIMS MCQ · {mcq['tag']}</span>
-        <div style="font-weight: 700; color: #0f172a; margin-top: 6px; white-space: pre-line; font-size: 0.94rem;">{mcq['question']}</div>
+        <span class="gs-badge">⚡ INLINE PRELIMS MCQ · {tag_safe}</span>
+        {meta_html}
+        <div style="font-weight: 700; color: #0f172a; margin-top: 6px; white-space: pre-line; font-size: 0.94rem;">{q_safe}</div>
     </div>
     """, unsafe_allow_html=True)
     choice = st.radio(
@@ -1322,7 +1337,8 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
 
     show_archive = st.session_state.get("show_full_archive", False)
     visible_articles = unique_articles if show_archive else unique_articles[:batch_cap]
-    mcqs = portal_content.INLINE_PRELIMS_MCQS
+    fresh_mcqs = database.get_latest_daily_mcqs(limit=12)
+    mcqs = fresh_mcqs + portal_content.INLINE_PRELIMS_MCQS
 
     for idx, art in enumerate(visible_articles, 1):
         pid = art.get("pib_id") or f"art_{idx}"
@@ -1490,7 +1506,86 @@ elif active_tab == "🏛️ Polity":
     render_article_cards(articles_pol, show_inline_mcqs=True, batch_cap=12)
 
 elif active_tab == "🚀 Sci & Tech":
-    _render_tab_banner("scitech", "Science, Defence (Agni/MRSAM), ISRO & Economy (GS-3)", "Indigenous Missiles & Rockets · Nuclear Criticality, Digital Public Infra & Ecology", "#0284c7")
+    _render_tab_banner(
+        "scitech",
+        "Indian Defence Arsenal, Submarines, Nuclear Reactors, ISRO & GS-3",
+        "Verified real photographs & Prelims specs for Missiles (Agni/BrahMos/Pralay), Naval Warships & Submarines, Drones, Nuclear Power & ISRO Missions",
+        "#0284c7",
+    )
+
+    _render_hd_lightbox("st_hd_modal")
+
+    arsenal_pick = st.pills(
+        "Explore Defence, Nuclear & Space Showcase:",
+        defence_space_catalog.DEFENCE_CATEGORIES + ["📰 GS-3 Live News Only"],
+        default="All Arsenal & Missions",
+        key="st_arsenal_pills",
+    )
+
+    if arsenal_pick != "📰 GS-3 Live News Only":
+        catalog_items = [
+            it
+            for it in defence_space_catalog.get_defence_space_catalog()
+            if arsenal_pick in (None, "All Arsenal & Missions") or it.get("category") == arsenal_pick
+        ]
+        st_cols = st.columns(2)
+        for i, item in enumerate(catalog_items):
+            did = item["id"]
+            hd_url = media_verifier.fetch_wikipedia_hd_original(item.get("wiki_title", item["name"]), item["image_url"])
+            if "view_of_lok_sabha_chamber" in (hd_url or "").lower():
+                hd_url = item["image_url"]
+            is_saved_st = did in vault_ids
+            with st_cols[i % 2]:
+                with st.container():
+                    _render_hd_photo_box(hd_url, f"{item['name']} · {item['category']}")
+                    st.markdown(f"""
+                    <div class="species-card" style="border-top-color:{item['badge_color']};">
+                        <div style="font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;">{html.escape(item['designation'])}</div>
+                        <span class="src-badge" style="background:{item['badge_color']};color:#fff;">{html.escape(item['specs_badge'])}</span>
+                        <span class="pyq-badge">📜 {html.escape(item['pyq_tag'])}</span>
+                        <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>⚙️ Weapon / Mission Speciality:</b> {html.escape(item['speciality'])}</p>
+                        <p style="font-size:0.86rem;margin:0;color:#0f766e;"><b>🛡️ Strategic & Exam Significance:</b> {html.escape(item['strategic_role'])}</p>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                    da1, da2, da3 = st.columns(3)
+                    with da1:
+                        if st.button("🔍 View Full HD", key=f"zoom_def_{did}_{i}", use_container_width=True):
+                            st.session_state["st_hd_modal"] = {
+                                "url": hd_url,
+                                "title": item["name"],
+                                "caption": f"{item['designation']} | {item['specs_badge']} | {item['pyq_tag']}",
+                            }
+                            st.rerun()
+                    with da2:
+                        if st.button("✅ Saved in Vault" if is_saved_st else "🔖 + Vault", key=f"def_vlt_{did}_{i}", type="primary" if is_saved_st else "secondary", use_container_width=True):
+                            database.toggle_vault_item(did, custom_card={
+                                "pib_id": did,
+                                "title": f"{item['name']} ({item['category']})",
+                                "gs_paper": "GS-3 Defence / S&T",
+                                "source_name": "Defence & Space Vault",
+                                "short_summary": f"{item['speciality']} {item['strategic_role']}",
+                                "prelims_facts": f"• **Specs:** {item['specs_badge']}\n• **Designation:** {item['designation']}\n• **PYQ Focus:** {item['pyq_tag']}",
+                                "mains_pointer": item["strategic_role"],
+                                "image_url": hd_url,
+                                "link": "",
+                            })
+                            database.record_mastered_item(did)
+                            st.rerun()
+                    with da3:
+                        if st.button("⚡ Quick MCQ", key=f"def_mcq_{did}_{i}", use_container_width=True):
+                            if did in st.session_state["open_st_mcqs"]:
+                                st.session_state["open_st_mcqs"].remove(did)
+                            else:
+                                st.session_state["open_st_mcqs"].add(did)
+                            st.rerun()
+
+                    if did in st.session_state["open_st_mcqs"] and item.get("quick_mcq"):
+                        _render_popup_mcq_block(item["quick_mcq"], f"def_{did}_{i}", item["name"])
+
+        st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #bae6fd;'>", unsafe_allow_html=True)
+
+    st.markdown("### 📰 Live GS-3 Science, Defence, Space & Economy Dispatches")
     sub_st = st.pills("GS-3 Focus:", ["All GS-3", "Science & Technology", "Defence & Security", "Economy & Infrastructure", "Environment & Agriculture"], default="All GS-3")
     articles_st = database.get_recent_articles(
         limit=40,
@@ -1626,12 +1721,115 @@ elif active_tab == "🟡 Karnataka":
     render_article_cards(articles_kar, show_inline_mcqs=True, batch_cap=12)
 
 elif active_tab == "🗺️ Maps":
-    _render_tab_banner("maps", "Google Maps Atlas & India Ramsar Wetlands Explorer", "Live World & India News Pins · Karnataka Protected Layer · Flagship HD Animal Portraits with + Vault & MCQ", "#0d9488")
+    _render_tab_banner("maps", "Google Maps Atlas · India & Karnataka East/West Rivers & Ramsar Explorer", "Clickable East vs West River Flowlines, Tributaries & Specialities · Karnataka Protected Layer · Ramsar Wildlife + MCQ", "#0d9488")
 
     map_html = interactive_map.get_interactive_map_html()
     st.components.v1.html(map_html, height=640, scrolling=False)
 
     _render_hd_lightbox("ramsar_hd_modal")
+
+    st.markdown("#### 🌊 Rivers of India & Karnataka — East vs West Flowing & Exam Specialities")
+    st.markdown("""
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:12px;">
+        <div style="background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border-left:4px solid #2563eb;border-radius:10px;padding:10px 12px;font-size:0.84rem;color:#1e293b;">
+            <b style="color:#1e40af;">➡️ East-Flowing Rivers (Bay of Bengal)</b><br/>
+            Gentle Deccan eastward tilt &bull; Longer courses carrying heavy alluvium &bull; Build fertile coastal <b>Deltas</b> (Sundarbans, Godavari, Krishna, Mahanadi, Kaveri).
+        </div>
+        <div style="background:linear-gradient(135deg,#ecfdf5 0%,#d1fae5 100%);border-left:4px solid #059669;border-radius:10px;padding:10px 12px;font-size:0.84rem;color:#1e293b;">
+            <b style="color:#065f46;">⬅️ West-Flowing Rivers (Arabian Sea / Inland)</b><br/>
+            Steep Western Ghats gradient &amp; hard-rock Rift Valleys (Narmada–Tapi) &bull; Swift short courses ideal for <b>Hydropower waterfalls</b> (Jog, Kunchikal) forming tidal <b>Estuaries</b> (plus Luni inland Rann drainage).
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    riv_filter = st.pills(
+        "Filter River Basins:",
+        [
+            "All Rivers (India & KA)",
+            "🇮🇳 India · East-Flowing",
+            "🇮🇳 India · West-Flowing",
+            "🟡 Karnataka · East-Flowing",
+            "🟡 Karnataka · West-Flowing",
+        ],
+        default="All Rivers (India & KA)",
+        key="maps_river_pills",
+    )
+
+    all_rivers = geography_atlas.RIVERS_EAST_WEST_CATALOG
+    if riv_filter == "🇮🇳 India · East-Flowing":
+        filtered_rivers = [r for r in all_rivers if r["region"] == "India" and r["flow_direction"] == "East-Flowing"]
+    elif riv_filter == "🇮🇳 India · West-Flowing":
+        filtered_rivers = [r for r in all_rivers if r["region"] == "India" and r["flow_direction"] == "West-Flowing"]
+    elif riv_filter == "🟡 Karnataka · East-Flowing":
+        filtered_rivers = [r for r in all_rivers if r["region"] == "Karnataka" and r["flow_direction"] == "East-Flowing"]
+    elif riv_filter == "🟡 Karnataka · West-Flowing":
+        filtered_rivers = [r for r in all_rivers if r["region"] == "Karnataka" and r["flow_direction"] == "West-Flowing"]
+    else:
+        filtered_rivers = all_rivers
+
+    riv_cols = st.columns(2)
+    for r_idx, rv in enumerate(filtered_rivers):
+        rid = rv["id"]
+        is_west = rv["flow_direction"] == "West-Flowing"
+        dir_badge = "⬅️ WEST-FLOWING" if is_west else "➡️ EAST-FLOWING"
+        dir_bg = "#d1fae5" if is_west else "#dbeafe"
+        dir_fg = "#065f46" if is_west else "#1e40af"
+        reg_bg = "#fef3c7" if rv["region"] == "Karnataka" else "#e0e7ff"
+        reg_fg = "#92400e" if rv["region"] == "Karnataka" else "#3730a3"
+        spec_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(rv["speciality"]))
+        spec_html = re.sub(r"\*(.+?)\*", r"<i>\1</i>", spec_html)
+        trib_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(rv["tributaries"]))
+        is_saved_rv = rid in vault_ids
+        with riv_cols[r_idx % 2]:
+            st.markdown(f"""
+            <div class="atlas-card" style="border-top-color:{rv['color']};">
+                <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">
+                    <span class="src-badge" style="background:{dir_bg};color:{dir_fg};">{dir_badge}</span>
+                    <span class="src-badge" style="background:{reg_bg};color:{reg_fg};">{html.escape(rv['region'].upper())}</span>
+                    <span class="gs-badge">{html.escape(rv['length_km'])}</span>
+                </div>
+                <span class="pyq-badge">📜 {html.escape(rv['pyq_tag'])}</span>
+                <h4 style="margin:6px 0 4px 0;color:#0f172a;">🌊 {html.escape(rv['name'])}</h4>
+                <p style="font-size:0.84rem;color:#334155;margin:0 0 4px 0;"><b>🧭 Origin → Mouth:</b> {html.escape(rv['origin'])} ➔ {html.escape(rv['mouth'])}</p>
+                <p style="font-size:0.84rem;color:#475569;margin:0 0 6px 0;"><b>🔗 Tributaries &amp; Dams:</b> {trib_html} · <i>{html.escape(rv['dams'])}</i></p>
+                <div style="background:{'#ecfdf5' if is_west else '#eff6ff'};border-left:4px solid {rv['color']};padding:8px 10px;border-radius:6px;font-size:0.85rem;color:#1e293b;">
+                    <b>✨ Speciality ({html.escape(rv['drainage'])}):</b><br/>{spec_html}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+            rv_b1, rv_b2 = st.columns(2)
+            with rv_b1:
+                if st.button("✅ Saved in Vault" if is_saved_rv else "🔖 + Vault", key=f"rv_vlt_{rid}_{r_idx}", type="primary" if is_saved_rv else "secondary", use_container_width=True):
+                    database.toggle_vault_item(rid, custom_card={
+                        "pib_id": rid,
+                        "title": f"{rv['name']} ({rv['region']} · {rv['flow_direction']})",
+                        "gs_paper": "GS-1 / Rivers",
+                        "source_name": "India & KA Rivers Atlas",
+                        "short_summary": rv["speciality"].replace("**", ""),
+                        "prelims_facts": f"• **Origin → Mouth:** {rv['origin']} -> {rv['mouth']}\n• **Drainage:** {rv['drainage']}\n• **Tributaries:** {rv['tributaries']}",
+                        "mains_pointer": f"Dams/Projects: {rv['dams']} ({rv['pyq_tag']})",
+                        "image_url": (
+                            "static/images/dam_linganamakki.jpg"
+                            if (rv["region"] == "Karnataka" and is_west)
+                            else ("static/images/dam_cauvery_krs.jpg" if rv["region"] == "Karnataka" else "static/images/dam_bhakra.jpg")
+                        ),
+                        "link": "",
+                    })
+                    database.record_mastered_item(rid)
+                    st.rerun()
+            with rv_b2:
+                if st.button("⚡ Quick MCQ", key=f"rv_mcq_{rid}_{r_idx}", use_container_width=True):
+                    if rid in st.session_state["open_river_mcqs"]:
+                        st.session_state["open_river_mcqs"].remove(rid)
+                    else:
+                        st.session_state["open_river_mcqs"].add(rid)
+                    st.rerun()
+
+            if rid in st.session_state["open_river_mcqs"] and rv.get("quick_mcq"):
+                _render_popup_mcq_block(rv["quick_mcq"], f"riv_{rid}_{r_idx}", rv["name"])
+
+    st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #cbd5e1;'>", unsafe_allow_html=True)
 
     st.markdown("#### 🦩 India Ramsar Wetlands & Unique Flagship Animal Explorer")
     rs_all = [
@@ -1814,8 +2012,33 @@ elif active_tab == "📚 Static Core":
         """, unsafe_allow_html=True)
 
 elif active_tab == "📝 Practice Quiz":
-    _render_tab_banner("quiz", "Daily Statement MCQ Sprint (@youtoupsc)", "Statement-based Prelims trap practice with instant explanations", "#16a34a")
-    all_mcqs = portal_content.INLINE_PRELIMS_MCQS + [
+    _render_tab_banner("quiz", "Daily Fresh News & Statement MCQ Sprint (@youtoupsc)", "Dynamic statement-based MCQs generated from today's news + curated PYQ traps", "#16a34a")
+
+    if not database.get_latest_daily_mcqs(limit=1):
+        try:
+            agent.ensure_fresh_daily_mcqs(limit=12, use_llm=False)
+        except Exception:
+            pass
+
+    qf1, qf2 = st.columns([2.4, 1.2])
+    with qf1:
+        quiz_deck = st.pills(
+            "Select Question Bank:",
+            ["🆕 Today's Fresh News MCQs", "🎯 Combined Sprint (Fresh + Curated)", "📚 Curated Prelims Traps"],
+            default="🆕 Today's Fresh News MCQs",
+            key="quiz_deck_pills",
+        )
+    with qf2:
+        if st.button("⚡ Generate Fresh News MCQs", key="gen_fresh_mcqs_btn", type="primary", use_container_width=True):
+            created_now = agent.ensure_fresh_daily_mcqs(limit=10, use_llm=True)
+            if created_now > 0:
+                st.toast(f"Generated {created_now} new statement MCQs from latest dispatches!", icon="⚡")
+            else:
+                st.toast("All recent dispatches already have active MCQs. Sync new feeds in Ops for more!", icon="✅")
+            st.rerun()
+
+    fresh_quiz_list = database.get_latest_daily_mcqs(limit=30)
+    curated_list = portal_content.INLINE_PRELIMS_MCQS + [
         {
             "id": f"daily_{q['id']}",
             "tag": "KEA & UPSC STATIC/CA",
@@ -1826,6 +2049,38 @@ elif active_tab == "📝 Practice Quiz":
         }
         for q in portal_content.DAILY_QUIZ_QUESTIONS
     ]
+
+    if quiz_deck == "📚 Curated Prelims Traps":
+        all_mcqs = curated_list
+    elif quiz_deck == "🎯 Combined Sprint (Fresh + Curated)":
+        all_mcqs = fresh_quiz_list + curated_list
+    else:
+        all_mcqs = fresh_quiz_list if fresh_quiz_list else curated_list
+
+    attempted_q = 0
+    correct_q = 0
+    for idx_chk, q_chk in enumerate(all_mcqs, 1):
+        sk_chk = f"quiz_tab_{idx_chk}_{q_chk['id']}"
+        picked = st.session_state["mcq_answers"].get(sk_chk)
+        if picked is not None:
+            attempted_q += 1
+            if picked == q_chk["options"][q_chk["correct_index"]]:
+                correct_q += 1
+    acc_pct = int(round((correct_q / attempted_q) * 100)) if attempted_q else 0
+
+    st.markdown(f"""
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+                background:linear-gradient(135deg,#ecfdf5 0%,#eff6ff 100%);border:1.5px solid #86efac;
+                border-radius:12px;padding:10px 14px;margin-bottom:12px;">
+        <span style="font-size:0.86rem;font-weight:800;color:#065f46;">
+            🆕 Fresh News MCQs Ready: {len(fresh_quiz_list)} &nbsp;|&nbsp; 📚 Curated Traps: {len(curated_list)}
+        </span>
+        <span style="font-size:0.84rem;font-weight:800;color:#1e3a8a;">
+            📊 Sprint Score: {correct_q}/{attempted_q} ({acc_pct}% Accuracy)
+        </span>
+    </div>
+    """, unsafe_allow_html=True)
+
     for idx, q in enumerate(all_mcqs, 1):
         _render_inline_mcq(q, f"quiz_tab_{idx}_{q['id']}")
 

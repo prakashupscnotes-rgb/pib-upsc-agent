@@ -16,6 +16,7 @@ FILES_TO_SYNC = [
     "web_app.py",
     "thematic_assets.py",
     "wildlife_habitat.py",
+    "defence_space_catalog.py",
     "media_verifier.py",
     "interactive_map.py",
     "geography_atlas.py",
