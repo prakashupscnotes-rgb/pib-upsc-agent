@@ -127,6 +127,7 @@ CORE_TABS = [
     ("🗺️ Maps", "maps", "Ramsar & Maps", "Live Map", "linear-gradient(155deg, #ffffff 0%, #ccfbf1 100%)", "#5eead4", "linear-gradient(155deg, #f0fdfa 0%, #99f6e4 100%)", "#0d9488", "#0f766e"),
     ("📚 Static Core", "static", "Static Core", "Core Book", "linear-gradient(155deg, #ffffff 0%, #fee2e2 100%)", "#fca5a5", "linear-gradient(155deg, #fee2e2 0%, #fecaca 100%)", "#dc2626", "#b91c1c"),
     ("📝 Practice Quiz", "quiz", "Daily Quiz", "PYQ Quiz", "linear-gradient(155deg, #ffffff 0%, #ecfccb 100%)", "#bef264", "linear-gradient(155deg, #ecfccb 0%, #d9f99d 100%)", "#65a30d", "#4d7c0f"),
+    ("🧠 Static Recall", "recall", "CA Static Recall", "Recall Drill", "linear-gradient(155deg, #ffffff 0%, #f3e8ff 100%)", "#c084fc", "linear-gradient(155deg, #faf5ff 0%, #e9d5ff 100%)", "#7e22ce", "#6b21a8"),
 ]
 
 
@@ -302,11 +303,11 @@ st.markdown(f"""
         text-decoration: none !important;
     }}
 
-    /* 2. Zepto-Style Bento Subject Card Strip (Desktop 9-col row -> Tablet/Mobile 3x3 neat grid) */
+    /* 2. Zepto-Style Bento Subject Card Strip (Desktop 5x2 grid -> Tablet/Mobile 2x5 symmetrical grid) */
     {_NAV_ROW_SEL} {{
         display: grid !important;
-        grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
-        gap: 9px !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 8px !important;
         padding: 4px 2px 12px 2px !important;
     }}
     {_NAV_COL_SEL} {{
@@ -324,9 +325,9 @@ st.markdown(f"""
         flex-direction: column !important;
         align-items: flex-start !important;
         justify-content: space-between !important;
-        gap: 6px !important;
-        padding: 10px 9px 8px 9px !important;
-        min-height: 104px !important;
+        gap: 5px !important;
+        padding: 8px 10px 8px 10px !important;
+        min-height: 86px !important;
         width: 100% !important;
         border-radius: 16px !important;
         overflow: hidden !important;
@@ -411,31 +412,36 @@ st.markdown(f"""
     .tab-hero-title {{ margin: 0; font-size: 1.1rem; font-weight: 900; color: #0f172a; }}
     .tab-hero-sub {{ margin: 2px 0 0 0; font-size: 0.82rem; color: #475569; }}
 
-    /* 4. Sharp HD Framing & Lightbox Modal */
+    /* 4. Full-Fit HD Framing (object-fit: contain so animals & maps never crop!) & Lightbox Modal */
     .hd-photo-frame {{
         position: relative;
         width: 100%;
-        height: 230px;
+        height: auto;
         border-radius: 14px;
         overflow: hidden;
         border: 1px solid #cbd5e1;
         box-shadow: 0 4px 14px rgba(15, 23, 42, 0.10);
-        background: #0f172a;
+        background: #0b1324;
         margin-bottom: 8px;
+        display: flex;
+        flex-direction: column;
     }}
     .hd-photo-frame img {{
         width: 100% !important;
-        height: 100% !important;
-        object-fit: cover !important;
+        height: 245px !important;
+        max-height: 265px !important;
+        object-fit: contain !important;
+        object-position: center center !important;
+        background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
         image-rendering: -webkit-optimize-contrast !important;
         display: block;
     }}
     .hd-photo-overlay {{
-        position: absolute;
-        inset: auto 0 0 0;
-        padding: 28px 12px 10px 12px;
-        background: linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.85) 100%);
-        color: #ffffff;
+        position: static;
+        padding: 8px 12px;
+        background: #0f172a;
+        border-top: 1px solid rgba(255, 255, 255, 0.10);
+        color: #f8fafc;
         font-size: 0.82rem;
         font-weight: 800;
     }}
@@ -576,16 +582,16 @@ st.markdown(f"""
         margin-bottom: 14px;
     }}
 
-    /* Tablet & Mobile Responsive Rules (Neat 3-Col Zepto Bento Grid + Compact Header Row) */
+    /* Tablet & Mobile Responsive Rules (Balanced 2-Col Zepto Bento Grid + Full-Fit Photos + Compact Header Row) */
     @media (max-width: 1080px) {{
         {_NAV_ROW_SEL} {{
-            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-            gap: 9px !important;
+            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+            gap: 8px !important;
         }}
     }}
     @media (max-width: 768px) {{
         .yt-sync-pill {{ display: none; }}
-        .hd-photo-frame {{ height: 200px; }}
+        .hd-photo-frame img {{ height: 215px !important; max-height: 235px !important; }}
         .yt-logo-sm {{ width: 30px !important; height: 30px !important; }}
         .yt-title-sm {{ font-size: 0.96rem !important; }}
         .yt-brand-inline {{ justify-content: space-between !important; width: 100% !important; min-height: 34px !important; padding: 2px 0 !important; margin: 0 !important; }}
@@ -621,12 +627,12 @@ st.markdown(f"""
             text-overflow: clip !important;
         }}
         {_NAV_ROW_SEL} {{
-            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
             gap: 7px !important;
         }}
         {_NAV_BTN_SEL} {{
-            min-height: 98px !important;
-            padding: 8px 8px 7px 8px !important;
+            min-height: 78px !important;
+            padding: 8px 9px 7px 9px !important;
         }}
         {_NAV_BTN_P_SEL} {{
             font-size: 0.76rem !important;
@@ -722,6 +728,10 @@ if "open_st_mcqs" not in st.session_state:
     st.session_state["open_st_mcqs"] = set()
 if "open_river_mcqs" not in st.session_state:
     st.session_state["open_river_mcqs"] = set()
+if "open_full_news" not in st.session_state:
+    st.session_state["open_full_news"] = set()
+if "open_recall_answers" not in st.session_state:
+    st.session_state["open_recall_answers"] = set()
 
 active_tab = st.session_state["active_nav_tab"]
 st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
@@ -951,7 +961,7 @@ def _render_shorts_explainer_studio():
         flex: 0 0 clamp(148px, 32vh, 248px);
         position:relative; width:100%; background:#020617; overflow:hidden;
       }}
-      .hero-box img {{ width:100%; height:100%; object-fit:cover; image-rendering:-webkit-optimize-contrast; display:block; }}
+      .hero-box img {{ width:100%; height:100%; object-fit:contain; object-position:center; background:#020617; image-rendering:-webkit-optimize-contrast; display:block; }}
       .hero-grad {{ position:absolute; inset:auto 0 0 0; height:64px; background:linear-gradient(180deg, transparent, #0f172a); }}
       .content-box {{
         flex: 1 1 auto;
@@ -1349,15 +1359,30 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
         rel_time = _format_relative_time(art.get("published_date", ""), art.get("created_at", ""))
 
         title = (art.get("title") or "").strip()
+        raw_body = scraper.clean_paywall_and_whitespace(art.get("raw_content") or "")
+        raw_body = re.sub(r"^(?:Updated|Published)\s*[-–:]\s*[^\n]+\n*", "", raw_body, flags=re.I | re.M).strip()
         summary = scraper.clean_paywall_and_whitespace(art.get("short_summary") or "")
         prelims = (art.get("prelims_facts") or "").strip()
         mains = (art.get("mains_pointer") or "").strip()
 
-        for pw_pat in ["active subscription", "subscription benefits", "premium stories", "subscribed with another email", "logout and login"]:
+        for pw_pat in [
+            "active subscription", "subscription benefits", "premium stories",
+            "subscribed with another email", "logout and login", "today's cache",
+            "top 5 technology stories", "data point", "thedge", "health matters",
+            "the hindu on books", "photo credit:",
+        ]:
             if pw_pat in summary.lower():
                 summary = re.sub(re.escape(pw_pat) + r"[^\n]*(?:\n|$)", "", summary, flags=re.I).strip()
+            if pw_pat in raw_body.lower():
+                raw_body = re.sub(re.escape(pw_pat) + r"[^\n]*(?:\n|$)", "", raw_body, flags=re.I).strip()
+
+        if len(summary) < 35 and len(raw_body) >= 35:
+            body_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", raw_body) if len(s.strip()) > 30]
+            summary = " ".join(body_sents[:3])[:380].strip()
         if len(summary) < 35:
             summary = f"Official policy briefing covering {title}. Focuses on statutory mandate and institutional execution."
+        if len(raw_body) < 35:
+            raw_body = summary
 
         raw_img_val = (art.get("image_url") or "").strip()
         if media_verifier.is_junk_or_generic_url(raw_img_val) or (not raw_img_val.startswith("http") and not os.path.exists(raw_img_val)):
@@ -1366,7 +1391,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
             img_url = raw_img_val if (not raw_img_val.startswith("http") and os.path.exists(raw_img_val)) else media_verifier.ensure_https_image(raw_img_val)
 
         raw_link = (art.get("link") or "").strip()
-        if "pib.gov.in" in raw_link and pid.isdigit():
+        if ("pib.gov.in" in raw_link.lower() or pid.isdigit()) and pid.isdigit():
             safe_link = f"https://pib.gov.in/PressReleasePage.aspx?PRID={pid}&lang=1"
         elif raw_link.startswith("http"):
             safe_link = raw_link
@@ -1392,8 +1417,14 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                 </div>
                 """, unsafe_allow_html=True)
 
-                st.markdown(f"#### {title}")
-                st.markdown(f"<p style='font-size:0.93rem; color:#334155; line-height:1.5; margin-bottom:10px;'>{html.escape(summary)}</p>", unsafe_allow_html=True)
+                st.markdown(
+                    f'<h4 style="margin:2px 0 6px 0;line-height:1.3;">'
+                    f'<a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" '
+                    f'style="color:#0f172a;text-decoration:none;border-bottom:2px solid #93c5fd;">'
+                    f'{html.escape(title)} <span style="font-size:0.82em;color:#2563eb;">↗</span></a></h4>',
+                    unsafe_allow_html=True,
+                )
+                st.markdown(f"<p style='font-size:0.93rem; color:#334155; line-height:1.55; margin-bottom:10px;'>{html.escape(summary)}</p>", unsafe_allow_html=True)
 
                 is_saved = pid in vault_ids
                 b1, b2, b3 = st.columns(3)
@@ -1414,11 +1445,39 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                         database.record_mastered_item(pid)
                         st.rerun()
                 with b3:
+                    is_full_open = pid in st.session_state["open_full_news"]
+                    if st.button("📖 Hide Full News" if is_full_open else "📰 Full News", key=f"fn_{pid}_{idx}", use_container_width=True):
+                        if is_full_open:
+                            st.session_state["open_full_news"].remove(pid)
+                        else:
+                            st.session_state["open_full_news"].add(pid)
+                        database.record_mastered_item(pid)
+                        st.rerun()
+
+                b4, b5 = st.columns(2)
+                with b4:
                     sv_label = "✅ Saved in Vault" if is_saved else "🔖 Save to GS Vault"
                     if st.button(sv_label, key=f"sv_{pid}_{idx}", type="primary" if is_saved else "secondary", use_container_width=True):
                         database.toggle_vault_item(pid)
                         database.record_mastered_item(pid)
                         st.rerun()
+                with b5:
+                    st.link_button("🔗 Read Original News ↗", safe_link, use_container_width=True)
+
+                if pid in st.session_state["open_full_news"]:
+                    paras_html = "<br/><br/>".join(
+                        html.escape(line.strip())
+                        for line in raw_body.splitlines()
+                        if len(line.strip()) > 15
+                    )
+                    if not paras_html:
+                        paras_html = html.escape(summary)
+                    st.markdown(f"""
+                    <div style="background:#f8fafc;border-left:4px solid #2563eb;border-radius:8px;padding:10px 14px;font-size:0.89rem;color:#1e293b;line-height:1.58;margin:6px 0;">
+                        <b>📰 Full Dispatched Information:</b><br/>{paras_html}<br/><br/>
+                        <a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem;font-weight:800;color:#1d4ed8;">🔗 Open Official Article Source ↗</a>
+                    </div>
+                    """, unsafe_allow_html=True)
 
                 if pid in st.session_state["open_traps"]:
                     facts_html = "<br/>".join([line.strip() for line in prelims.splitlines() if line.strip()])
@@ -1426,14 +1485,14 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                     st.markdown(f"""
                     <div class="trap-box">
                         <b>⚡ Prelims Trap &amp; Static Linkage:</b><br/>{facts_html}<br/>
-                        <a href="{safe_link}" target="_blank" style="font-size:0.8rem;font-weight:700;color:#1d4ed8;">🔗 Verify Official Source ↗</a>
+                        <a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;font-weight:700;color:#1d4ed8;">🔗 Verify Official Source ↗</a>
                     </div>
                     """, unsafe_allow_html=True)
 
                 if pid in st.session_state["open_fodder"]:
                     st.markdown(f"""
                     <div class="fodder-box">
-                        <b>✍️ Ready-to-Use Mains Fodder:</b><br/>{html.escape(mains)}
+                        <b>✍️ Ready-to-Use Mains Fodder:</b><br/>{html.escape(mains or 'Connect institutional authority, statutory framework & latest outcome metrics in Mains GS answers.')}
                     </div>
                     """, unsafe_allow_html=True)
 
@@ -2010,6 +2069,102 @@ elif active_tab == "📚 Static Core":
             <div style="font-size:0.92rem;line-height:1.65;color:#334155;">{"<br>".join(cs['pointers'])}</div>
         </div>
         """, unsafe_allow_html=True)
+
+elif active_tab == "🧠 Static Recall":
+    _render_tab_banner(
+        "recall",
+        "Current Affairs → Static Recall Drill",
+        "Reverse-map today's breaking news headlines straight to UPSC/KEA Constitutional Articles, Acts & Core Static Theory",
+        "#7e22ce",
+    )
+    rc_arts = database.get_recent_articles(limit=40)
+    recall_cards = agent.build_ca_static_recall_cards(rc_arts)
+
+    rc_f1, rc_f2 = st.columns([2.5, 1.3])
+    with rc_f1:
+        recall_cat = st.pills(
+            "Filter Static Syllabus Link:",
+            ["All CA Recall", "Polity & Acts", "Economy & RBI", "Sci-Tech & Defence", "Environment & Geo", "Karnataka KEA", "IR & Culture"],
+            default="All CA Recall",
+            key="recall_cat_pills",
+        )
+    with rc_f2:
+        self_test_mode = st.toggle("🎯 Self-Test (Hide Answers Until Reveal)", value=True, key="recall_self_test_toggle")
+
+    shown_recall = [
+        rc for rc in recall_cards
+        if recall_cat in (None, "All CA Recall") or rc.get("topic_category") == recall_cat
+    ]
+    st.caption(f"Showing **{len(shown_recall)}** active CA-linked Static Recall drills derived from latest live dispatches.")
+
+    for r_i, rc in enumerate(shown_recall[:18], 1):
+        rc_id = rc["id"]
+        is_revealed = (not self_test_mode) or (rc_id in st.session_state["open_recall_answers"])
+        is_saved_rc = (rc["pib_id"] in vault_ids) if rc["pib_id"] else (rc_id in vault_ids)
+        prompts_li = "".join(f"<li style='margin-bottom:4px;'>{html.escape(q)}</li>" for q in rc["recall_prompts"])
+
+        st.markdown(f"""
+        <div class="static-card" style="border-top-color:#7e22ce;">
+            <div class="card-meta-row">
+                <div>
+                    <span class="gs-badge" style="background:#f3e8ff;color:#6b21a8;">🧠 {html.escape(rc['topic_category'])}</span>
+                    <span class="src-badge">{html.escape(_clean_source_short(rc['source_name']))} · {html.escape(rc['gs_paper'])}</span>
+                </div>
+                <span class="rel-time">📰 {html.escape(rc['published_date'] or 'Latest')}</span>
+            </div>
+            <div style="font-size:0.84rem;color:#475569;margin-bottom:4px;">
+                <b>Current Affairs Trigger:</b>
+                <a href="{html.escape(rc['news_link'])}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;font-weight:700;text-decoration:none;border-bottom:1.5px solid #93c5fd;">
+                    {html.escape(rc['news_title'])} ↗
+                </a>
+            </div>
+            <h4 style="color:#4c1d95;margin:4px 0 8px 0;">📌 Static Target: {html.escape(rc['static_theme'])}</h4>
+            <div style="background:#faf5ff;border-left:4px solid #9333ea;border-radius:8px;padding:9px 12px;font-size:0.89rem;color:#1e293b;">
+                <b>❓ Test Yourself Before Revealing:</b>
+                <ol style="margin:6px 0 0 18px;padding:0;">{prompts_li}</ol>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        rb1, rb2, rb3 = st.columns([1.2, 1.0, 1.0])
+        with rb1:
+            if self_test_mode:
+                rev_lbl = "🔒 Hide Static Blueprint" if is_revealed else "👁️ Reveal Static Blueprint"
+                if st.button(rev_lbl, key=f"rev_{rc_id}_{r_i}", type="primary" if not is_revealed else "secondary", use_container_width=True):
+                    if rc_id in st.session_state["open_recall_answers"]:
+                        st.session_state["open_recall_answers"].remove(rc_id)
+                    else:
+                        st.session_state["open_recall_answers"].add(rc_id)
+                    database.record_mastered_item(rc_id)
+                    st.rerun()
+            else:
+                st.caption("✅ Answer Revealed")
+        with rb2:
+            vlt_target = rc["pib_id"] or rc_id
+            if st.button("✅ In GS Vault" if is_saved_rc else "🔖 + Vault", key=f"rc_vlt_{rc_id}_{r_i}", use_container_width=True):
+                database.toggle_vault_item(vlt_target, custom_card={
+                    "pib_id": vlt_target,
+                    "title": f"{rc['static_theme']} ({rc['news_title'][:55]})",
+                    "gs_paper": rc["gs_paper"],
+                    "source_name": "CA Static Recall",
+                    "short_summary": rc["news_summary"],
+                    "prelims_facts": rc["static_blueprint"],
+                    "mains_pointer": " | ".join(rc["recall_prompts"]),
+                    "link": rc["news_link"],
+                })
+                database.record_mastered_item(vlt_target)
+                st.rerun()
+        with rb3:
+            st.link_button("🔗 Read News ↗", rc["news_link"], use_container_width=True)
+
+        if is_revealed:
+            bp_html = "<br/>".join([ln.strip() for ln in rc["static_blueprint"].splitlines() if ln.strip()])
+            bp_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", bp_html)
+            st.markdown(f"""
+            <div class="fodder-box" style="border-left-color:#7e22ce;background:#f5f3ff;">
+                <b>📚 Static Core Blueprint &amp; Prelims Traps:</b><br/>{bp_html}
+            </div>
+            """, unsafe_allow_html=True)
 
 elif active_tab == "📝 Practice Quiz":
     _render_tab_banner("quiz", "Daily Fresh News & Statement MCQ Sprint (@youtoupsc)", "Dynamic statement-based MCQs generated from today's news + curated PYQ traps", "#16a34a")

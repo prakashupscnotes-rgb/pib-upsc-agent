@@ -126,6 +126,15 @@ _THEMATIC_RAW_SVGS = {
       <path d="M18 8 L26 11.5 V18.5 C26 23.8 22.4 27 18 28.5 C13.6 27 10 23.8 10 18.5 V11.5 Z" fill="#0f172a" stroke="#0284c7" stroke-width="1.4"/>
       <path d="M14.5 18.5 L17 21 L22 15.5" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round"/>
     </svg>""",
+
+    # CA Static Recall: Brain Spark + Open Reference Book
+    "recall": """<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+      <circle cx="18" cy="18" r="16" fill="#faf5ff"/>
+      <circle cx="18" cy="15.5" r="6.5" fill="#7e22ce" stroke="#4c1d95" stroke-width="1.3"/>
+      <path d="M18 11 V14.5 L20.5 16" fill="none" stroke="#fde047" stroke-width="1.7" stroke-linecap="round"/>
+      <rect x="11" y="23.5" width="14" height="4.5" rx="1.5" fill="#a855f7" stroke="#581c87" stroke-width="1.1"/>
+      <line x1="18" y1="23.5" x2="18" y2="28" stroke="#fef08a" stroke-width="1.4"/>
+    </svg>""",
 }
 
 
@@ -260,6 +269,17 @@ _ZEPTO_CARD_ART_SVGS = {
       <path d="M33 16 H29 C29 22 31 25 33 25 M53 16 H57 C57 22 55 25 53 25" fill="none" stroke="#d97706" stroke-width="2"/>
       <rect x="41" y="36" width="4" height="9" fill="#b45309"/>
       <rect x="35" y="45" width="16" height="6" rx="2" fill="#92400e"/>
+    </svg>""",
+
+    # CA Static Recall: Glowing Brain Bulb + Flip Flashcards + Bookmark
+    "recall": """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="10" y="32" width="34" height="22" rx="4" fill="#e9d5ff" stroke="#6b21a8" stroke-width="1.8" transform="rotate(-6 27 43)"/>
+      <rect x="15" y="29" width="36" height="24" rx="4" fill="#ffffff" stroke="#7e22ce" stroke-width="2"/>
+      <rect x="20" y="35" width="24" height="4" rx="1.5" fill="#7e22ce"/>
+      <rect x="20" y="42" width="18" height="3" rx="1.2" fill="#a855f7"/>
+      <circle cx="42" cy="20" r="12" fill="#facc15" stroke="#854d0e" stroke-width="1.8"/>
+      <path d="M37 20 C37 16.5 47 16.5 47 20 C47 22.5 44.5 23.8 44.5 26 H39.5 C39.5 23.8 37 22.5 37 20 Z" fill="#fef9c3" stroke="#854d0e" stroke-width="1.3"/>
+      <path d="M33 9 L35 12 M51 9 L49 12 M42 5 V8" stroke="#ca8a04" stroke-width="2" stroke-linecap="round"/>
     </svg>""",
 }
 

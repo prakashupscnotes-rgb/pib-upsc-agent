@@ -398,10 +398,11 @@ def render_animated_wildlife_habitat_html() -> str:
     align-items: flex-start;
   }}
   .sb-photo {{
-    width: 84px;
-    height: 84px;
+    width: 96px;
+    height: 96px;
     border-radius: 12px;
-    object-fit: cover;
+    object-fit: contain;
+    background: #0f172a;
     image-rendering: -webkit-optimize-contrast;
     flex-shrink: 0;
     border: 2px solid #e2e8f0;

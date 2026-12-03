@@ -217,13 +217,22 @@ def extract_live_places_in_news(limit: int = 120) -> List[Dict[str, Any]]:
                     art_img = _resolve_map_img(art.get("image_url") or "")
                     if not grouped[key]["items"] and art_img:
                         grouped[key]["image"] = art_img
+                    raw_art_link = (art.get("link") or "").strip()
+                    art_pid = str(art.get("pib_id") or "")
+                    if ("pib.gov.in" in raw_art_link.lower() or art_pid.isdigit()) and art_pid.isdigit():
+                        clean_art_link = f"https://pib.gov.in/PressReleasePage.aspx?PRID={art_pid}&lang=1"
+                    elif raw_art_link.startswith("http"):
+                        clean_art_link = raw_art_link
+                    else:
+                        clean_art_link = ""
+                    clean_map_sum = re.sub(r"Today's Cache[^\n.]*\.?", "", summary, flags=re.I).strip()
                     grouped[key]["items"].append({
                         "title": title,
                         "source": art.get("source_name") or "PIB (Official)",
                         "gs": art.get("gs_paper") or "GS-2",
                         "date": (art.get("published_date") or "")[:30],
-                        "summary": summary[:210] + ("..." if len(summary) > 210 else ""),
-                        "link": art.get("link") or "",
+                        "summary": clean_map_sum[:210] + ("..." if len(clean_map_sum) > 210 else ""),
+                        "link": clean_art_link,
                     })
                 matched_for_article += 1
                 if matched_for_article >= 3:
@@ -552,8 +561,9 @@ def get_interactive_map_html() -> str:
         }}
         .iw-card img {{
             width: 100%;
-            height: 115px;
-            object-fit: cover;
+            height: 150px;
+            object-fit: contain;
+            background: #0f172a;
             border-radius: 8px;
             margin-bottom: 7px;
         }}
@@ -935,7 +945,7 @@ def get_interactive_map_html() -> str:
                     return "<button onclick=\\"checkMapMcq('" + rs.id + "'," + oi + ",this)\\" style='display:block;width:100%;text-align:left;margin-top:3px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;font-size:11px;'>" + escHtml(op) + "</button>";
                 }}).join("");
                 var html = "<div class='iw-card'>" +
-                    "<img src='" + escHtml(rs.hd_animal_image) + "' style='width:100%;height:140px;object-fit:cover;image-rendering:-webkit-optimize-contrast;border-radius:10px;' alt='" + escHtml(rs.animal_name) + "' />" +
+                    "<img src='" + escHtml(rs.hd_animal_image) + "' style='width:100%;height:160px;object-fit:contain;background:#0f172a;image-rendering:-webkit-optimize-contrast;border-radius:10px;' alt='" + escHtml(rs.animal_name) + "' />" +
                     "<div class='iw-title'>🦩 " + escHtml(rs.name) + "</div>" +
                     "<span class='iw-badge' style='background:#ccfbf1;color:#0f766e;'>RAMSAR · " + escHtml(rs.state) + "</span>" +
                     "<span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>IUCN: " + escHtml(rs.iucn) + "</span>" +

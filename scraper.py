@@ -121,6 +121,17 @@ PAYWALL_NOISE = [
     "newsletter from the hindu",
     "get curated updates",
     "read our e-paper",
+    "today's cache",
+    "your download of the top 5 technology stories of the day",
+    "decoding the headlines with facts, figures, and numbers",
+    "at the cutting edge of education and careers",
+    "ramya kannan writes to you",
+    "the hindu on books",
+    "books of the week, reviews, excerpts",
+    "first day first show",
+    "get the latest cinema",
+    "follow us on",
+    "photo credit:",
 ]
 
 def clean_paywall_and_whitespace(text: str) -> str:
@@ -496,40 +507,82 @@ class PIBScraper:
         return updates
 
     def enrich_news_page(self, link: str, existing_img: str = "", existing_desc: str = "") -> Dict[str, str]:
-        """Visits a newspaper/state news URL to extract og:image and clean non-paywall og:description."""
+        """Visits a newspaper/state news URL to extract og:image, JSON-LD body, and real article paragraphs (skipping navbar/newsletter blurbs)."""
         clean_desc = clean_paywall_and_whitespace(existing_desc)
+        if any(pw in clean_desc.lower() for pw in PAYWALL_NOISE):
+            clean_desc = ""
         img_out = existing_img or ""
         if img_out and any(b in img_out.lower() for b in GENERIC_IMG_BLACKLIST):
             img_out = ""
 
         if link and link.startswith("http") and THIRD_PARTY_SCRAPER_AVAILABLE:
-            html = self._make_request(link)
-            if html:
+            html_raw = self._make_request(link)
+            if html_raw:
                 try:
-                    soup = BeautifulSoup(html, "html.parser")
+                    soup = BeautifulSoup(html_raw, "html.parser")
                     page_img = extract_media_from_soup(soup, link)
                     if page_img:
                         img_out = page_img
 
-                    # Extract clean og:description / meta description (beats Hindu subscription paywall banners!)
+                    # Extract JSON-LD NewsArticle description / articleBody if embedded
+                    ld_body = ""
+                    ld_desc = ""
+                    for sc in soup.find_all("script", type="application/ld+json"):
+                        try:
+                            import json as _json
+                            obj = _json.loads(sc.get_text(strip=True) or "{}")
+                            objs = obj if isinstance(obj, list) else [obj]
+                            for entry in objs:
+                                if not isinstance(entry, dict):
+                                    continue
+                                if entry.get("articleBody") and len(str(entry["articleBody"])) > len(ld_body):
+                                    ld_body = clean_paywall_and_whitespace(str(entry["articleBody"]))
+                                if entry.get("description") and len(str(entry["description"])) > len(ld_desc):
+                                    ld_desc = clean_paywall_and_whitespace(str(entry["description"]))
+                        except Exception:
+                            continue
+
+                    # Extract clean og:description / meta description
                     meta_desc = (
                         soup.find("meta", property="og:description")
                         or soup.find("meta", attrs={"name": "description"})
                     )
                     meta_text = clean_paywall_and_whitespace(meta_desc.get("content", "")) if meta_desc else ""
+                    if any(pw in meta_text.lower() for pw in PAYWALL_NOISE):
+                        meta_text = ""
 
-                    # Try non-paywall article paragraphs too
+                    # Target real article body container BEFORE falling back to <p> tags (excludes navbar/newsletter promos)
+                    for chrome in soup(["script", "style", "nav", "header", "footer", "aside", "form"]):
+                        chrome.decompose()
+                    body_container = (
+                        soup.find("div", id=re.compile(r"content-body", re.I))
+                        or soup.find("div", class_=re.compile(r"articlebodycontent|story-details|pcl-full-text|story-content|article-text", re.I))
+                        or soup.find(attrs={"itemprop": "articleBody"})
+                        or soup.find("article")
+                        or soup
+                    )
                     paras = []
-                    for p in soup.find_all("p"):
+                    for p in body_container.find_all("p"):
                         txt = clean_paywall_and_whitespace(p.get_text(" ", strip=True))
-                        if len(txt) > 45 and not any(pw in txt.lower() for pw in PAYWALL_NOISE):
-                            paras.append(txt)
-                    body_text = "\n\n".join(paras[:6])
+                        t_low = txt.lower()
+                        if len(txt) < 40:
+                            continue
+                        if any(pw in t_low for pw in PAYWALL_NOISE):
+                            continue
+                        if re.match(r"^(?:published|updated)\s*[-–:]\s*", t_low):
+                            continue
+                        paras.append(txt)
+                    body_text = "\n\n".join(paras[:10])
 
-                    if meta_text and (not clean_desc or len(clean_desc) < 40 or any(pw in existing_desc.lower() for pw in PAYWALL_NOISE)):
-                        clean_desc = f"{meta_text}\n\n{body_text}".strip() if body_text else meta_text
-                    elif body_text and len(body_text) > len(clean_desc):
+                    best_lead = ld_desc or meta_text or clean_desc
+                    if ld_body and len(ld_body) > len(body_text):
+                        body_text = ld_body
+                    if body_text and best_lead and best_lead[:60].lower() not in body_text.lower():
+                        clean_desc = f"{best_lead}\n\n{body_text}".strip()
+                    elif body_text:
                         clean_desc = body_text
+                    elif best_lead:
+                        clean_desc = best_lead
                 except Exception as e:
                     print(f"[Scraper] Page enrich notice for {link}: {e}")
 

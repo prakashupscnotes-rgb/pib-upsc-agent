@@ -695,3 +695,219 @@ def ensure_fresh_daily_mcqs(limit: int = 12, use_llm: bool = True) -> int:
             if created >= limit:
                 break
     return created
+
+
+_CA_STATIC_RECALL_RULES = [
+    (
+        re.compile(r"delimitation|constituenc|132nd amendment|women.?s reservation", re.I),
+        "Polity & Acts",
+        "Delimitation, Articles 82/170 & Constitutional Amendments",
+        [
+            "Which Constitutional Articles mandate readjustment of Lok Sabha & State Assembly seats after every Census?",
+            "Which Amendment froze total seat allocation based on the 1971 Census until post-2026, and what did the 106th CAA (2023) mandate?",
+            "Can Delimitation Commission orders be challenged in any court or modified by Parliament?",
+        ],
+        "• **Articles 82 & 170:** Parliament enacts a Delimitation Act after every Census (readjusting territorial constituencies & SC/ST seats under Art. 330/332).\n"
+        "• **84th Amendment (2001):** Froze state-wise seat counts until the first Census after 2026; **87th Amendment (2003)** updated internal constituency boundaries to the 2001 Census.\n"
+        "• **106th CAA (Nari Shakti Vandan Adhiniyam, 2023):** Reserves 33% seats for women in Lok Sabha & State Assemblies — implemented AFTER Delimitation following the post-2026 Census.\n"
+        "• **Article 329(a) Trap:** Delimitation Commission orders hold the force of law and CANNOT be questioned in any court.",
+    ),
+    (
+        re.compile(r"\bgdp\b|inflation|rbi|repo|monetary|fiscal|macro", re.I),
+        "Economy & RBI",
+        "GDP vs GVA, MPC Inflation Targeting & Fiscal Deficit",
+        [
+            "Who publishes India's official quarterly GDP & GVA prints, and what is the difference between GDP (Market Prices) and GVA (Basic Prices)?",
+            "Under which Act & target band does the Monetary Policy Committee (MPC) target CPI inflation?",
+            "Who chairs the 6-member MPC and holds the casting vote?",
+        ],
+        "• **NSO (MoSPI) vs RBI:** National Statistical Office (MoSPI) releases quarterly GDP (Base Year 2011-12); GDP = GVA + Product Taxes - Product Subsidies.\n"
+        "• **Flexible Inflation Targeting (FIT):** Statutory framework under **RBI Act, 1934 (Sec 45ZA)** sets CPI headline target at **4% (+/- 2% tolerance: 2%–6%)**.\n"
+        "• **MPC Composition:** 6 members (3 RBI officials led by RBI Governor + 3 Central Govt nominees, 4-year term); Governor casts tie-breaking vote.\n"
+        "• **Prelims Trap:** RBI targets **CPI-Combined** (published by NSO), NOT WPI!",
+    ),
+    (
+        re.compile(r"beml|drdo|missile|defence|mine|submarine|frigate|mrsam|agni|brahmos|tejas", re.I),
+        "Sci-Tech & Defence",
+        "Defence Indigenisation (DAP), DPSUs & DRDO Frameworks",
+        [
+            "What is the highest priority capital acquisition category under Defence Acquisition Procedure (DAP 2020)?",
+            "Who chairs the Defence Acquisition Council (DAC), and what are major DPSUs vs DRDO roles?",
+            "How do Positive Indigenisation Lists (PIL) promote Atmanirbhar defence?",
+        ],
+        "• **DAP 2020 Priority Order:** **Buy (Indian-IDDM)** (>=50% indigenous content if designed in India, >=60% otherwise) ranks #1 above Buy (Indian), Buy & Make (Indian), and Buy (Global).\n"
+        "• **DAC:** Chaired by the **Union Defence Minister** (Chief of Defence Staff is a key member alongside Service Chiefs).\n"
+        "• **R&D vs Production Split:** **DRDO** (including R&DE(E) Pune, ADA, GTRE) designs prototypes -> **DPSUs** (BEML Bengaluru/Mysuru, HAL, BEL, MDL, BDL) & private industry mass-produce.\n"
+        "• **iDEX & SRIJAN Portal:** Funding MSMEs/startups & tracking import-substitution items.",
+    ),
+    (
+        re.compile(r"\bisro\b|space|satellite|gaganyaan|aditya|chandrayaan|polarimeter|atomic|nuclear|criticality|reactor", re.I),
+        "Sci-Tech & Defence",
+        "India's Space Architecture & 3-Stage Nuclear Programme",
+        [
+            "Distinguish the institutional mandates of ISRO, IN-SPACe, and NSIL under the Department of Space.",
+            "What distinguishes Stage-1 (PHWR), Stage-2 (PFBR), and Stage-3 (Thorium) in Homi Bhabha's nuclear plan?",
+            "Compare PSLV, GSLV Mk-II, and LVM3 upper stages.",
+        ],
+        "• **Space Triad:** **ISRO** (R&D/missions) · **IN-SPACe** (single-window private regulator/authoriser, HQ Ahmedabad) · **NSIL** (commercial arm marketing PSLV/LVM3 & owning demand-driven satellites).\n"
+        "• **3-Stage Nuclear:** Stage-1 **PHWR** burns natural U-235 with Heavy Water (D2O) yielding Pu-239 -> Stage-2 **Fast Breeder (Kalpakkam PFBR)** uses liquid Sodium & breeds U-233 from Thorium-232 blanket -> Stage-3 U-233 + Thorium.\n"
+        "• **Criticality:** Sustained steady-state nuclear fission chain reaction (`k = 1`).",
+    ),
+    (
+        re.compile(r"\bnia\b|terror|uapa|kashmir|border|security|enforcement|fugitive", re.I),
+        "Polity & Acts",
+        "Internal Security Architecture: NIA Act, UAPA & Federal Policing",
+        [
+            "Under which Act & year was the National Investigation Agency (NIA) established, and what did the 2019 Amendment expand?",
+            "Under UAPA (2019 Amendment), can the Centre designate an *individual* (not just an organisation) as a terrorist?",
+            "Which Schedule/Entry covers Public Order vs Defence/CBI/NIA powers?",
+        ],
+        "• **NIA Act, 2008:** Created post-26/11 Mumbai attacks as a Central counter-terror agency (HQ New Delhi, MHA) empowered to investigate Scheduled Offences suo motu without state consent.\n"
+        "• **NIA (Amendment) Act, 2019:** Extended jurisdiction outside India over Scheduled Offences targeting Indian citizens/interests & added Human Trafficking / Cyber-terrorism / Explosive laws.\n"
+        "• **UAPA (Unlawful Activities Prevention Act, 1967; 2019 Amendment):** Allows designating *individuals* as terrorists (Section 35); Seventh Schedule places Police/Public Order in **State List** (Entry 1/2).",
+    ),
+    (
+        re.compile(r"karnataka|belagavi|mysuru|bengaluru|shivakumar|siddaramaiah|ops|pension|kpsc|kea", re.I),
+        "Karnataka KEA",
+        "Karnataka Constitutional Provisions, Art. 371-J & OPS/NPS Framework",
+        [
+            "Which Constitutional Amendment inserted Article 371-J for Kalyana Karnataka, and which districts fall under KKRDB?",
+            "Contrast Old Pension Scheme (OPS) vs National Pension System (NPS) / Unified Pension Scheme (UPS) and PFRDA's statutory role.",
+            "Compare Legislative Assembly vs Legislative Council (Vidhana Parishad) powers in Karnataka under Articles 168–171.",
+        ],
+        "• **Article 371-J (98th CAA, 2012):** Special status for **7 Kalyana Karnataka districts** (Kalaburagi, Bidar, Raichur, Koppal, Yadgir, Ballari, Vijayanagara); Governor sets KKRDB & Art. 371-J reservation.\n"
+        "• **Bicameral Legislature (Art. 168–171):** Karnataka has both **Vidhana Sabha** (224 elected + Bengaluru/Belagavi Suvarna Soudha sessions) and **Vidhana Parishad** (75 members; upper house cannot amend Money Bills beyond 14 days).\n"
+        "• **OPS vs NPS/UPS:** **PFRDA Act, 2013** regulates NPS (contributory defined-contribution vs OPS defined-benefit last-drawn 50% unfunded pension).",
+    ),
+    (
+        re.compile(r"elephant|tiger|forest|wildlife|sanctuary|ramsar|wetland|river|cauvery|krishna|environment|climate", re.I),
+        "Environment & Geo",
+        "Wildlife Protection Act 1972 (2022 Amend.), Project Elephant & Ramsar",
+        [
+            "How many Schedules remain in the Wildlife (Protection) Act, 1972 after the 2022 Amendment?",
+            "Compare National Park vs Wildlife Sanctuary vs Conservation Reserve (e.g., Human grazing, boundary alternation rules).",
+            "Which Act regulates Coastal & Wetland conservation in India?",
+        ],
+        "• **WPA 2022 Amendment:** Rationalised Schedules from 6 down to **4** (Schedule I highest protection, Schedule II lesser species, Schedule III protected plants, **Schedule IV for CITES-listed specimens**; Vermin Schedule V merged into Section 62).\n"
+        "• **Project Elephant (1992, MoEFCC):** Centrally Sponsored Scheme protecting corridors (MIKE programme; Karnataka holds India's **highest elephant population**).\n"
+        "• **Protected Areas:** National Park boundaries cannot be altered without **NBWL** recommendation; **Wetlands (Conservation & Management) Rules, 2017** issued under **Environment (Protection) Act, 1986**.",
+    ),
+    (
+        re.compile(r"trade|ustr|bta|bilateral|iora|united nations|unaids|wto|summit|foreign|china|pakistan|usa", re.I),
+        "IR & Culture",
+        "India's Bilateral Trade Agreements (FTAs/BTAs), WTO & Multilateral Blocs",
+        [
+            "Distinguish PTA, FTA, CEPA/CECA, and Customs Union (WTO GATT Art. XXIV).",
+            "What is the Most Favoured Nation (MFN) vs Rules of Origin (ROO) principle in trade pacts?",
+            "Name India's recent Trade & Economic Partnership Agreements (EFTA TEPA, India-UAE CEPA, IORA).",
+        ],
+        "• **Trade Ladder:** **PTA** (tariff cuts on select lines) < **FTA** (zero/low tariff on substantial trade, e.g., ASEAN-India) < **CEPA/CECA** (adds Services, Investment, IPR) < **Customs Union** (common external tariff).\n"
+        "• **WTO Rules:** MFN requires equal treatment across members (exception: RTAs under **GATT Art. XXIV**); **Rules of Origin (CAROTAR 2020)** prevent third-country trade deflection.\n"
+        "• **EFTA TEPA (2024):** First FTA linking **$100 Billion FDI & 1M jobs commitment** alongside tariff phase-outs.",
+    ),
+    (
+        re.compile(r"census|bhashini|tamil|cict|classical language|aiims|health|cancer|life certificate|msme|steel|csr", re.I),
+        "Polity & Acts",
+        "Census 2027, Classical Languages (Schedule VIII), CSR Sec 135 & MSME",
+        [
+            "Under which Act & Ministry is Census conducted, and which Schedule lists Official/Classical Languages?",
+            "Under Companies Act 2013 Section 135, what are the mandatory Corporate Social Responsibility (CSR) thresholds & spending %?",
+            "How does India classify Micro, Small & Medium Enterprises (revised composite turnover + investment criteria)?",
+        ],
+        "• **Census:** Union List Entry 69; **Census Act, 1948** under **MHA** (Registrar General & Census Commissioner).\n"
+        "• **Languages:** **22 languages in 8th Schedule**; **11 Classical Languages** (Tamil 2004 first ... + Marathi, Pali, Prakrit, Assamese, Bengali added 2024).\n"
+        "• **CSR (Companies Act, 2013 Sec 135):** Companies with Net Worth >= ₹500 Cr OR Turnover >= ₹1,000 Cr OR Net Profit >= ₹5 Cr must spend **>= 2% of average 3-year net profits**.\n"
+        "• **MSME Composite Criteria:** Micro <=₹1 Cr inv / ₹5 Cr turnover; Small <=₹10 Cr / ₹50 Cr; Medium <=₹50 Cr / ₹250 Cr.",
+    ),
+]
+
+
+def build_ca_static_recall_cards(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Builds Current Affairs -> Static Syllabus Active Recall flashcards grounded in recent dispatches."""
+    cards: List[Dict[str, Any]] = []
+    seen_titles = set()
+    for art in articles or []:
+        title = (art.get("title") or "").strip()
+        if not title or title.lower() in seen_titles:
+            continue
+        summary = (art.get("short_summary") or "").strip()
+        raw_text = (art.get("raw_content") or "").strip()
+        bad, _ = is_low_yield_tabloid(title, summary)
+        if bad:
+            continue
+        seen_titles.add(title.lower())
+
+        pid = str(art.get("pib_id") or "")
+        link = (art.get("link") or "").strip()
+        if "pib.gov.in" in link.lower() and pid.isdigit():
+            safe_link = f"https://pib.gov.in/PressReleasePage.aspx?PRID={pid}&lang=1"
+        elif link.startswith("http"):
+            safe_link = link
+        else:
+            safe_link = f"https://www.google.com/search?q={urllib.parse.quote(title)}"
+
+        gs_paper = (art.get("gs_paper") or "GS-2").strip()
+        if gs_paper.lower() == "none":
+            gs_paper = "GS-2"
+        subject_group = (art.get("subject_group") or "Polity & Governance").strip()
+        ministry = (art.get("ministry") or "Government of India").strip()
+        prelims_facts = (art.get("prelims_facts") or "").strip()
+
+        haystack = f"{title} {summary[:400]} {raw_text[:400]} {subject_group} {ministry}"
+        matched_cat = None
+        matched_theme = ""
+        recall_prompts: List[str] = []
+        blueprint = ""
+
+        for pat, cat, theme, prompts, bp in _CA_STATIC_RECALL_RULES:
+            if pat.search(haystack):
+                matched_cat = cat
+                matched_theme = theme
+                recall_prompts = list(prompts)
+                blueprint = bp
+                break
+
+        if not matched_cat:
+            if "GS-3" in gs_paper and any(k in subject_group.lower() for k in ["economy", "infra"]):
+                matched_cat = "Economy & RBI"
+            elif "GS-3" in gs_paper and any(k in subject_group.lower() for k in ["environment", "agri"]):
+                matched_cat = "Environment & Geo"
+            elif "GS-3" in gs_paper:
+                matched_cat = "Sci-Tech & Defence"
+            elif "karnataka" in (art.get("main_pillar") or "").lower():
+                matched_cat = "Karnataka KEA"
+            elif "international" in subject_group.lower():
+                matched_cat = "IR & Culture"
+            else:
+                matched_cat = "Polity & Acts"
+
+            matched_theme = f"{gs_paper} · {subject_group} Static Link"
+            recall_prompts = [
+                f"Which Union/State Ministry or Statutory Authority exercises mandate over '{title[:75]}'?",
+                f"Recall 1 Constitutional Article, Act, or Institutional Body tied to {subject_group} in this news brief.",
+                "Identify 1 Prelims Trap (Central vs State jurisdiction or nodal agency) likely framed from this update.",
+            ]
+            blueprint = prelims_facts or (
+                f"• **Nodal Authority:** {ministry}\n"
+                f"• **Syllabus Core:** Map '{title}' under {gs_paper} ({subject_group}) constitutional & statutory provisions.\n"
+                f"• **Key Context:** {summary[:220]}"
+            )
+
+        cards.append(
+            {
+                "id": "rec_" + re.sub(r"[^a-zA-Z0-9_]", "_", pid or title)[:42],
+                "pib_id": pid,
+                "news_title": title,
+                "news_link": safe_link,
+                "news_summary": summary or raw_text[:220],
+                "source_name": art.get("source_name") or "PIB",
+                "published_date": art.get("published_date") or "",
+                "gs_paper": gs_paper,
+                "topic_category": matched_cat,
+                "static_theme": matched_theme,
+                "recall_prompts": recall_prompts,
+                "static_blueprint": blueprint,
+            }
+        )
+    return cards
+
