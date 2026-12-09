@@ -1796,13 +1796,13 @@ elif active_tab == "🐾 Wildlife":
     st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #6ee7b7;'>", unsafe_allow_html=True)
     st.markdown("### 📰 Live Wildlife, Conservation & Species Dispatches (GS-3)")
     _wild_arts_raw = database.get_recent_articles(
-        limit=80,
+        limit=250,
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
         source_filter=active_source_query,
     )
     _wild_kw = re.compile(
-        r"\b(?:wildlife|tiger|tigers|elephant|elephants|leopard|cheetah|rhino|rhinoceros|dolphin|turtle|crocodile|crane|hornbill|vulture|sanctuary|national park|tiger reserve|biosphere|ramsar|wetland|zoo|vandalur|forest|poaching|biodiversity|conservation)\b",
+        r"\b(?:wildlife|tiger|tigers|elephant|elephants|leopard|cheetah|rhino|rhinoceros|dolphin|turtle|crocodile|crane|hornbill|vulture|sanctuary|national park|tiger reserve|biosphere|ramsar|wetland|zoo|zoological|vandalur|forest|poaching|biodiversity|wildlife conservation|biodiversity conservation)\b",
         re.I,
     )
     _wild_arts = [
@@ -1898,9 +1898,9 @@ elif active_tab == "🗺️ Maps":
         dir_fg = "#065f46" if is_west else "#1e40af"
         reg_bg = "#fef3c7" if rv["region"] == "Karnataka" else "#e0e7ff"
         reg_fg = "#92400e" if rv["region"] == "Karnataka" else "#3730a3"
-        spec_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(rv["speciality"]))
-        spec_html = re.sub(r"\*(.+?)\*", r"<i>\1</i>", spec_html)
-        trib_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(rv["tributaries"]))
+        spec_html = _fmt_card_html(rv["speciality"])
+        trib_html = _fmt_card_html(rv["tributaries"])
+        dams_html = _fmt_card_html(rv["dams"])
         is_saved_rv = rid in vault_ids
         with riv_cols[r_idx % 2]:
             st.markdown(f"""
@@ -1910,12 +1910,12 @@ elif active_tab == "🗺️ Maps":
                     <span class="src-badge" style="background:{reg_bg};color:{reg_fg};">{html.escape(rv['region'].upper())}</span>
                     <span class="gs-badge">{html.escape(rv['length_km'])}</span>
                 </div>
-                <span class="pyq-badge">📜 {html.escape(rv['pyq_tag'])}</span>
-                <h4 style="margin:6px 0 4px 0;color:#0f172a;">🌊 {html.escape(rv['name'])}</h4>
-                <p style="font-size:0.84rem;color:#334155;margin:0 0 4px 0;"><b>🧭 Origin → Mouth:</b> {html.escape(rv['origin'])} ➔ {html.escape(rv['mouth'])}</p>
-                <p style="font-size:0.84rem;color:#475569;margin:0 0 6px 0;"><b>🔗 Tributaries &amp; Dams:</b> {trib_html} · <i>{html.escape(rv['dams'])}</i></p>
+                <span class="pyq-badge">📜 {_fmt_card_html(rv['pyq_tag'])}</span>
+                <h4 style="margin:6px 0 4px 0;color:#0f172a;">🌊 {_fmt_card_html(rv['name'])}</h4>
+                <p style="font-size:0.84rem;color:#334155;margin:0 0 4px 0;"><b>🧭 Origin → Mouth:</b> {_fmt_card_html(rv['origin'])} ➔ {_fmt_card_html(rv['mouth'])}</p>
+                <p style="font-size:0.84rem;color:#475569;margin:0 0 6px 0;"><b>🔗 Tributaries &amp; Dams:</b> {trib_html} · <i>{dams_html}</i></p>
                 <div style="background:{'#ecfdf5' if is_west else '#eff6ff'};border-left:4px solid {rv['color']};padding:8px 10px;border-radius:6px;font-size:0.85rem;color:#1e293b;">
-                    <b>✨ Speciality ({html.escape(rv['drainage'])}):</b><br/>{spec_html}
+                    <b>✨ Speciality ({_fmt_card_html(rv['drainage'])}):</b><br/>{spec_html}
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -2052,7 +2052,7 @@ elif active_tab == "🗺️ Maps":
                     <span class="gs-badge">IUCN: {html.escape(rs['iucn'])}</span>
                     <span class="pyq-badge">📜 {html.escape(rs.get('pyq_tag',''))}</span>
                     <h4 style="margin:6px 0;color:#0f172a;">{html.escape(rs['animal_name'])}</h4>
-                    <p style="font-size:0.85rem;color:#334155;margin:0;">{html.escape(rs['unique_features'])}</p>
+                    <p style="font-size:0.85rem;color:#334155;margin:0;">{_fmt_card_html(rs['unique_features'])}</p>
                 </div>
                 """, unsafe_allow_html=True)
                 if st.button("🔍 View Full HD Photo", key=f"zoom_grid_rs_{idx}", width="stretch"):
