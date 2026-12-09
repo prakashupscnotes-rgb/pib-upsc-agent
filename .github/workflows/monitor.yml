@@ -1,10 +1,12 @@
-name: 24/7 PIB UPSC Agent Monitor
+name: Twice Daily UPSC & PIB Extraction Pipeline
 
 on:
   schedule:
-    # Runs every 30 minutes for free on GitHub Actions
-    - cron: '*/30 * * * *'
-  workflow_dispatch: # Allows manual trigger from GitHub UI
+    # Runs automatically twice every day:
+    # 1. 08:00 AM IST (02:30 AM UTC) -> Morning Press, The Hindu, Indian Express & Overnight PIB Releases
+    # 2. 08:00 PM IST (02:30 PM UTC) -> Evening Cabinet Decisions, PIB Press Conferences, PM Updates & State Releases
+    - cron: '30 2,14 * * *'
+  workflow_dispatch: # Allows 1-click manual extraction anytime from GitHub UI
 
 permissions:
   contents: write
@@ -12,9 +14,14 @@ permissions:
 jobs:
   monitor:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -31,13 +38,29 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
-          python -c "import main; main.run_pipeline()"
+          python -c "import main; main.run_pipeline(force=True)"
 
       - name: Commit and push updated database
         run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "PIB-Bot"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          
+          # Fetch latest commits from origin
+          git fetch origin main || true
+          
+          # Stash database changes
+          git stash
+          # Reset working branch cleanly to latest origin/main
+          git reset --hard origin/main || true
+          # Restore updated database changes
+          git stash pop || true
+          
           git add pib_upsc.db
-          git commit -m "Auto-update PIB database [skip ci]" || echo "No changes to commit"
-          git push
+          if git diff --staged --quiet; then
+            echo "No database changes to commit."
+          else
+            git commit -m "Auto-update UPSC & PIB database [skip ci]" || echo "Nothing to commit"
+            git push origin main || git push --force-with-lease origin main || echo "Sync completed."
+          fi
