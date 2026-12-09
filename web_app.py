@@ -995,52 +995,55 @@ if dark_mode:
             border-color: #475569 !important;
             color: #f8fafc !important;
         }}
-        [data-testid="stMarkdownContainer"] div[style*="background:#f0fdfa"],
-        [data-testid="stMarkdownContainer"] div[style*="background:#eff6ff"],
-        [data-testid="stMarkdownContainer"] div[style*="background:#faf5ff"],
-        [data-testid="stMarkdownContainer"] div[style*="background:#f5f3ff"],
-        [data-testid="stMarkdownContainer"] div[style*="background:#f8fafc"],
-        [data-testid="stMarkdownContainer"] div[style*="background:#ecfdf5"],
-        [data-testid="stMarkdownContainer"] div[style*="background:linear-gradient(135deg,#ecfdf5"],
-        [data-testid="stMarkdownContainer"] div[style*="background:linear-gradient(135deg,#eff6ff"] {{
+        [data-testid="stMarkdownContainer"] div[style*="border-left"]:not(.tab-hero-strip):not(.inline-mcq-card):not(.trap-box):not(.fodder-box),
+        [data-testid="stMarkdownContainer"] div[style*="linear-gradient"]:not(.caught-up-card) {{
             background: #1e293b !important;
             color: #e2e8f0 !important;
-            border-color: #334155 !important;
+            border-color: #475569 !important;
         }}
         .static-card h4, .species-card h4, .atlas-card h4, .atlas-card h3,
-        [data-testid="stMarkdownContainer"] div[style*="color:#0f172a"],
-        [data-testid="stMarkdownContainer"] div[style*="color:#1e293b"],
-        [data-testid="stMarkdownContainer"] div[style*="color:#334155"],
-        [data-testid="stMarkdownContainer"] div[style*="color:#475569"],
-        [data-testid="stMarkdownContainer"] p[style*="color:#1e293b"],
-        [data-testid="stMarkdownContainer"] p[style*="color:#475569"],
-        [data-testid="stMarkdownContainer"] p[style*="color:#334155"],
-        [data-testid="stMarkdownContainer"] p[style*="color:#065f46"],
-        [data-testid="stMarkdownContainer"] p[style*="color:#0f766e"],
-        [data-testid="stMarkdownContainer"] h4[style*="color:#4c1d95"] {{
+        [data-testid="stMarkdownContainer"] h1,
+        [data-testid="stMarkdownContainer"] h2,
+        [data-testid="stMarkdownContainer"] h3,
+        [data-testid="stMarkdownContainer"] h4,
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stWidgetLabel"],
+        [data-testid="stWidgetLabel"] p {{
             color: #f1f5f9 !important;
         }}
-        [data-testid="stMarkdownContainer"] b[style*="color:#1e40af"],
-        [data-testid="stMarkdownContainer"] span[style*="color:#1e3a8a"],
-        [data-testid="stMarkdownContainer"] a[style*="color:#1d4ed8"] {{
-            color: #93c5fd !important;
+        [data-testid="stMarkdownContainer"] b:not(.gs-badge):not(.src-badge),
+        [data-testid="stMarkdownContainer"] span:not(.gs-badge):not(.src-badge):not(.pyq-badge):not(.mastered-badge):not(.streak-badge):not(.yt-sync-pill) {{
+            color: #e2e8f0 !important;
         }}
-        [data-testid="stMarkdownContainer"] b[style*="color:#065f46"],
-        [data-testid="stMarkdownContainer"] span[style*="color:#065f46"] {{
-            color: #6ee7b7 !important;
+        [data-testid="stMarkdownContainer"] a:not(.yt-cta-inline) {{
+            color: #93c5fd !important;
         }}
         .card-headline-link span {{
             color: #60a5fa !important;
         }}
         [data-testid="stTextInput"] input,
-        [data-testid="stSelectbox"] div[data-baseweb="select"] > div {{
-            background: #111827 !important;
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+        [data-testid="stPopover"] button,
+        [data-testid="stPills"] button {{
+            background: #1e293b !important;
             color: #f1f5f9 !important;
-            border-color: #334155 !important;
+            border-color: #475569 !important;
+        }}
+        [data-testid="stPopover"] button p,
+        [data-testid="stPills"] button p {{
+            color: #f1f5f9 !important;
+        }}
+        [data-testid="stPills"] button[aria-checked="true"],
+        [data-testid="stPills"] button[aria-pressed="true"],
+        [data-testid="stPills"] button[kind="primary"],
+        [data-testid="stPills"] button[data-testid*="active"] {{
+            background: #2563eb !important;
+            border-color: #60a5fa !important;
+            color: #ffffff !important;
         }}
         [data-testid="stRadio"] p,
-        [data-testid="stToggle"] p,
-        [data-testid="stMarkdownContainer"] li {{
+        [data-testid="stToggle"] p {{
             color: #e2e8f0 !important;
         }}
         {_NAV_BTN_P_SEL} {{
