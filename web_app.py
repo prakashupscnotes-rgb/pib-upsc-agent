@@ -110,6 +110,12 @@ def _fmt_card_html(txt: str) -> str:
     return safe
 
 
+def _render_html(markup: str):
+    """Strips blank lines and leading indentation so CommonMark never emits raw <pre><code> HTML blocks."""
+    cleaned = "\n".join(line.lstrip() for line in str(markup or "").splitlines() if line.strip())
+    st.markdown(cleaned, unsafe_allow_html=True)
+
+
 def _embed_html(markup: str, height: int = 1, hidden: bool = False):
     """Uses Streamlit 1.56+ st.iframe when available to avoid st.components.v1.html deprecation warnings."""
     if hidden:
@@ -989,6 +995,54 @@ if dark_mode:
             border-color: #475569 !important;
             color: #f8fafc !important;
         }}
+        [data-testid="stMarkdownContainer"] div[style*="background:#f0fdfa"],
+        [data-testid="stMarkdownContainer"] div[style*="background:#eff6ff"],
+        [data-testid="stMarkdownContainer"] div[style*="background:#faf5ff"],
+        [data-testid="stMarkdownContainer"] div[style*="background:#f5f3ff"],
+        [data-testid="stMarkdownContainer"] div[style*="background:#f8fafc"],
+        [data-testid="stMarkdownContainer"] div[style*="background:#ecfdf5"],
+        [data-testid="stMarkdownContainer"] div[style*="background:linear-gradient(135deg,#ecfdf5"],
+        [data-testid="stMarkdownContainer"] div[style*="background:linear-gradient(135deg,#eff6ff"] {{
+            background: #1e293b !important;
+            color: #e2e8f0 !important;
+            border-color: #334155 !important;
+        }}
+        .static-card h4, .species-card h4, .atlas-card h4, .atlas-card h3,
+        [data-testid="stMarkdownContainer"] div[style*="color:#0f172a"],
+        [data-testid="stMarkdownContainer"] div[style*="color:#1e293b"],
+        [data-testid="stMarkdownContainer"] div[style*="color:#334155"],
+        [data-testid="stMarkdownContainer"] div[style*="color:#475569"],
+        [data-testid="stMarkdownContainer"] p[style*="color:#1e293b"],
+        [data-testid="stMarkdownContainer"] p[style*="color:#475569"],
+        [data-testid="stMarkdownContainer"] p[style*="color:#334155"],
+        [data-testid="stMarkdownContainer"] p[style*="color:#065f46"],
+        [data-testid="stMarkdownContainer"] p[style*="color:#0f766e"],
+        [data-testid="stMarkdownContainer"] h4[style*="color:#4c1d95"] {{
+            color: #f1f5f9 !important;
+        }}
+        [data-testid="stMarkdownContainer"] b[style*="color:#1e40af"],
+        [data-testid="stMarkdownContainer"] span[style*="color:#1e3a8a"],
+        [data-testid="stMarkdownContainer"] a[style*="color:#1d4ed8"] {{
+            color: #93c5fd !important;
+        }}
+        [data-testid="stMarkdownContainer"] b[style*="color:#065f46"],
+        [data-testid="stMarkdownContainer"] span[style*="color:#065f46"] {{
+            color: #6ee7b7 !important;
+        }}
+        .card-headline-link span {{
+            color: #60a5fa !important;
+        }}
+        [data-testid="stTextInput"] input,
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div {{
+            background: #111827 !important;
+            color: #f1f5f9 !important;
+            border-color: #334155 !important;
+        }}
+        [data-testid="stRadio"] p,
+        [data-testid="stToggle"] p,
+        [data-testid="stMarkdownContainer"] li {{
+            color: #e2e8f0 !important;
+        }}
         {_NAV_BTN_P_SEL} {{
             color: #0f172a !important;
         }}
@@ -1081,7 +1135,7 @@ _logo_html = f'<img src="{_logo_src}" class="yt-logo-sm" alt="You to Upsc" />' i
 st.markdown('<span class="hdr-bar-anchor"></span>', unsafe_allow_html=True)
 hdr_brand, hdr_vault, hdr_ops, hdr_shorts, hdr_yt = st.columns([4.7, 1.15, 0.85, 1.05, 1.05])
 with hdr_brand:
-    st.markdown(f"""
+    _render_html(f"""
     <div class="yt-brand-inline">
         <div style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
             {_logo_html}
@@ -1092,7 +1146,7 @@ with hdr_brand:
             <span class="streak-badge">🔥 {streak_days}d Streak</span>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 with hdr_vault:
     if st.button(f"🔖 Vault ({len(vault_ids)})", key="hdr_vault_btn", type="primary" if active_tab == "🔖 GS Vault" else "secondary", width="stretch"):
         st.session_state["shorts_mode"] = False
@@ -1589,7 +1643,7 @@ active_sort_by = "ingested" if st.session_state.get("filter_sort") == "Recently 
 # =========================================================================
 def _render_tab_banner(theme_svg_key: str, title: str, subtitle: str, border_color: str = "#2563eb"):
     svg_markup = thematic_assets.get_tab_banner_svg(theme_svg_key, size=40)
-    st.markdown(f"""
+    _render_html(f"""
     <div class="tab-hero-strip" style="border-left-color: {border_color};">
         <div style="flex-shrink:0;line-height:0;">{svg_markup}</div>
         <div>
@@ -1597,25 +1651,25 @@ def _render_tab_banner(theme_svg_key: str, title: str, subtitle: str, border_col
             <p class="tab-hero-sub">{html.escape(subtitle)}</p>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 
 
 def _render_hd_photo_box(img_url: str, caption: str):
     safe_img = html.escape(_resolve_browser_img_src(img_url))
     safe_cap = html.escape(caption or "")
-    st.markdown(f"""
+    _render_html(f"""
     <div class="hd-photo-frame">
         <img src="{safe_img}" alt="{safe_cap}" loading="lazy" />
         <div class="hd-photo-overlay">{safe_cap}</div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 
 
 def _render_hd_lightbox(modal_key: str):
     modal = st.session_state.get(modal_key)
     if not modal:
         return
-    st.markdown(f"""
+    _render_html(f"""
     <div class="hd-lightbox-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <b style="font-size:1.05rem;">🔍 Full HD Portrait — {html.escape(modal.get('title', ''))}</b>
@@ -1624,19 +1678,19 @@ def _render_hd_lightbox(modal_key: str):
         <img src="{html.escape(modal.get('url', ''))}" alt="{html.escape(modal.get('title', ''))}" />
         <p style="font-size:0.86rem;color:#cbd5e1;margin:8px 0 0 0;">{html.escape(modal.get('caption', ''))}</p>
     </div>
-    """, unsafe_allow_html=True)
+    """)
     if st.button("✖ Close Full HD Photo", key=f"close_{modal_key}", type="primary"):
         st.session_state[modal_key] = None
         st.rerun()
 
 
 def _render_popup_mcq_block(mcq_obj: dict, unique_key: str, context_title: str = ""):
-    st.markdown(f"""
+    _render_html(f"""
     <div class="inline-mcq-card" style="margin:6px 0 8px 0;">
         <span class="gs-badge">⚡ QUICK PYQ / IUCN / WPA CHECK</span>
         <div style="font-weight:700;color:#0f172a;margin-top:5px;white-space:pre-line;font-size:0.9rem;">{html.escape(mcq_obj['q'])}</div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
     sub = st.session_state["mcq_answers"].get(f"popup_{unique_key}")
     pre_idx = mcq_obj["options"].index(sub) if sub in mcq_obj["options"] else None
     pick = st.radio("Select option:", mcq_obj["options"], key=f"pmcq_rad_{unique_key}", index=pre_idx, label_visibility="collapsed")
@@ -1690,13 +1744,13 @@ def _render_inline_mcq(mcq: dict, slot_key: str):
     if src_title:
         date_bit = f" · {html.escape(pub_date)}" if pub_date else ""
         meta_html = f'<div style="font-size:0.75rem;color:#0369a1;font-weight:700;margin-top:4px;">🆕 News Basis: {html.escape(src_title[:105])}{date_bit}</div>'
-    st.markdown(f"""
+    _render_html(f"""
     <div class="inline-mcq-card">
         <span class="gs-badge">⚡ INLINE PRELIMS MCQ · {tag_safe}</span>
         {meta_html}
         <div style="font-weight: 700; color: #0f172a; margin-top: 6px; white-space: pre-line; font-size: 0.94rem;">{q_safe}</div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
     submitted = st.session_state["mcq_answers"].get(slot_key)
     pre_idx = mcq["options"].index(submitted) if submitted in mcq["options"] else None
     choice = st.radio(
@@ -1741,14 +1795,14 @@ def _render_five_slide_briefing(slides: list, heading: str, state_key: str):
     with c_img:
         _render_hd_photo_box(cur.get("image_url", ""), cur.get("title", ""))
     with c_txt:
-        st.markdown(f"""
+        _render_html(f"""
         <div class="story-slide-card">
             <span class="gs-badge">{cur.get('tag', f'SLIDE {cur_idx+1} / {total}')}</span>
             <span class="src-badge">{cur.get('metric', 'High Yield')}</span>
             <h3 style="margin: 8px 0 6px 0; color: #0f172a; font-size: 1.2rem;">{cur['title']}</h3>
             <p style="font-size: 0.94rem; color: #334155; line-height: 1.6; margin: 0;">{cur['highlight']}</p>
         </div>
-        """, unsafe_allow_html=True)
+        """)
         nav_p, nav_mid, nav_n = st.columns([1, 1.4, 1])
         with nav_p:
             if st.button("◀ Prev", key=f"prev_{state_key}", width="stretch"):
@@ -1857,7 +1911,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                         st.rerun()
 
             with col_body:
-                st.markdown(f"""
+                _render_html(f"""
                 <div class="card-meta-row">
                     <div>
                         <span class="gs-badge">{gs_tag}</span>
@@ -1869,7 +1923,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                         <span class="rel-time">⏱ {rel_time}</span>
                     </div>
                 </div>
-                """, unsafe_allow_html=True)
+                """)
 
                 st.markdown(
                     f'<h4 style="margin:2px 0 6px 0;line-height:1.3;">'
@@ -1925,28 +1979,28 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                     )
                     if not paras_html:
                         paras_html = html.escape(summary)
-                    st.markdown(f"""
+                    _render_html(f"""
                     <div style="background:#f8fafc;border-left:4px solid #2563eb;border-radius:8px;padding:10px 14px;font-size:0.89rem;color:#1e293b;line-height:1.58;margin:6px 0;">
                         <b>📰 Full Dispatched Information:</b><br/>{paras_html}<br/><br/>
                         <a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" style="font-size:0.82rem;font-weight:800;color:#1d4ed8;">🔗 Open Official Article Source ↗</a>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
                 if pid in st.session_state["open_traps"]:
                     facts_html = "<br/>".join(_fmt_card_html(line.strip()) for line in prelims.splitlines() if line.strip())
-                    st.markdown(f"""
+                    _render_html(f"""
                     <div class="trap-box">
                         <b>⚡ Prelims Trap &amp; Static Linkage:</b><br/>{facts_html}<br/>
                         <a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;font-weight:700;color:#1d4ed8;">🔗 Verify Official Source ↗</a>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
                 if pid in st.session_state["open_fodder"]:
-                    st.markdown(f"""
+                    _render_html(f"""
                     <div class="fodder-box">
                         <b>✍️ Ready-to-Use Mains Fodder:</b><br/>{html.escape(mains or 'Connect institutional authority, statutory framework & latest outcome metrics in Mains GS answers.')}
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
             st.markdown("<hr style='margin: 12px 0; border: none; border-top: 1px dashed #cbd5e1;'>", unsafe_allow_html=True)
 
@@ -1960,7 +2014,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
 
     ist_hour = (datetime.utcnow() + timedelta(hours=5, minutes=30)).hour
     batch_name = "8:00 PM Evening Batch" if (ist_hour >= 20 or ist_hour < 8) else "8:00 AM Morning Batch"
-    st.markdown(f"""
+    _render_html(f"""
     <div class="caught-up-card">
         <div style="font-size: 1.5rem;">🎉</div>
         <h3 style="margin: 4px 0; color: #065f46; font-size: 1.15rem;">You're All Caught Up for the {batch_name}!</h3>
@@ -1968,7 +2022,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
             Today's Quota: <b>{quota_count} / {quota_target} Mastered</b> • Saved in GS Vault: <b>{len(vault_ids)}</b> • Streak: <b>🔥 {streak_days}d</b>
         </p>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 
     rem_count = max(0, len(unique_articles) - len(visible_articles))
     if rem_count > 0 or cur_cap > batch_cap:
@@ -1999,7 +2053,7 @@ if active_tab == "🏛️ All Updates":
         label_visibility="collapsed"
     )
     pct = int(min(100, round((quota_count / quota_target) * 100)))
-    st.markdown(f"""
+    _render_html(f"""
     <div class="quota-wrap">
         <div class="quota-top">
             <span>🎯 Today's High-Yield Quota: <b>{quota_count} / {quota_target} Mastered</b></span>
@@ -2007,7 +2061,7 @@ if active_tab == "🏛️ All Updates":
         </div>
         <div class="quota-track"><div class="quota-fill" style="width: {pct}%;"></div></div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 
     articles_all = _cached_recent_articles(
         limit=50,
@@ -2067,7 +2121,7 @@ elif active_tab == "🚀 Sci & Tech":
             with st_cols[i % 2]:
                 with st.container():
                     _render_hd_photo_box(hd_url, f"{item['name']} · {item['category']}")
-                    st.markdown(f"""
+                    _render_html(f"""
                     <div class="species-card" style="border-top-color:{item['badge_color']};">
                         <div style="font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;">{_fmt_card_html(item['designation'])}</div>
                         <span class="src-badge" style="background:{item['badge_color']};color:#fff;">{html.escape(item['specs_badge'])}</span>
@@ -2075,7 +2129,7 @@ elif active_tab == "🚀 Sci & Tech":
                         <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>⚙️ Weapon / Mission Speciality:</b> {_fmt_card_html(item['speciality'])}</p>
                         <p style="font-size:0.86rem;margin:0;color:#0f766e;"><b>🛡️ Strategic &amp; Exam Significance:</b> {_fmt_card_html(item['strategic_role'])}</p>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """)
 
                     da1, da2, da3 = st.columns(3)
                     with da1:
@@ -2182,7 +2236,7 @@ elif active_tab == "🐾 Wildlife":
         with sp_cols[i % 2]:
             with st.container():
                 _render_hd_photo_box(hd_url, f"{sp['name']} · {sp['iucn_status']}")
-                st.markdown(f"""
+                _render_html(f"""
                 <div class="species-card" style="border-top-color:{sp['iucn_badge_color']};">
                     <div style="font-size:0.78rem;font-style:italic;color:#64748b;margin-bottom:4px;">{html.escape(sp['scientific_name'])} · {html.escape(sp.get('biome',''))}</div>
                     <span class="src-badge" style="background:{sp['iucn_badge_color']};color:#fff;">IUCN: {sp['iucn_status']}</span>
@@ -2191,7 +2245,7 @@ elif active_tab == "🐾 Wildlife":
                     <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>🛡️ Protected Areas:</b> {_fmt_card_html(sp.get('protected_areas', sp['karnataka_link']))}</p>
                     <p style="font-size:0.86rem;margin:0;color:#065f46;"><b>🎯 Why in News:</b> {_fmt_card_html(sp['why_in_news'])}</p>
                 </div>
-                """, unsafe_allow_html=True)
+                """)
 
                 act1, act2, act3 = st.columns(3)
                 with act1:
@@ -2259,14 +2313,14 @@ elif active_tab == "🟡 Karnataka":
         kp_cols = st.columns(2)
         for idx, kp in enumerate(geography_atlas.KARNATAKA_PROTECTED_WETLANDS):
             with kp_cols[idx % 2]:
-                st.markdown(f"""
+                _render_html(f"""
                 <div class="atlas-card" style="border-top-color:#16a34a;">
                     <span class="src-badge" style="background:#dcfce7;color:#166534;">{html.escape(kp['type'])}</span>
                     <span class="gs-badge">{html.escape(kp['district'])}</span>
                     <h4 style="margin:6px 0;color:#0f172a;">📍 {html.escape(kp['name'])}</h4>
                     <p style="font-size:0.86rem;color:#334155;margin:0;">{html.escape(kp['facts'])}</p>
                 </div>
-                """, unsafe_allow_html=True)
+                """)
 
     st.markdown("#### 🟡 Latest Karnataka State Dispatches")
     articles_kar = _cached_recent_articles(
@@ -2292,7 +2346,7 @@ elif active_tab == "🗺️ Maps":
     _render_hd_lightbox("ramsar_hd_modal")
 
     st.markdown("#### 🌊 Rivers of India & Karnataka — East vs West Flowing & Exam Specialities")
-    st.markdown("""
+    _render_html("""
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:12px;">
         <div style="background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%);border-left:4px solid #2563eb;border-radius:10px;padding:10px 12px;font-size:0.84rem;color:#1e293b;">
             <b style="color:#1e40af;">➡️ East-Flowing Rivers (Bay of Bengal)</b><br/>
@@ -2303,7 +2357,7 @@ elif active_tab == "🗺️ Maps":
             Steep Western Ghats gradient &amp; hard-rock Rift Valleys (Narmada–Tapi) &bull; Swift short courses ideal for <b>Hydropower waterfalls</b> (Jog, Kunchikal) forming tidal <b>Estuaries</b> (plus Luni inland Rann drainage).
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 
     riv_filter = st.pills(
         "Filter River Basins:",
@@ -2344,7 +2398,7 @@ elif active_tab == "🗺️ Maps":
         dams_html = _fmt_card_html(rv["dams"])
         is_saved_rv = rid in vault_ids
         with riv_cols[r_idx % 2]:
-            st.markdown(f"""
+            _render_html(f"""
             <div class="atlas-card" style="border-top-color:{rv['color']};">
                 <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">
                     <span class="src-badge" style="background:{dir_bg};color:{dir_fg};">{dir_badge}</span>
@@ -2359,7 +2413,7 @@ elif active_tab == "🗺️ Maps":
                     <b>✨ Speciality ({_fmt_card_html(rv['drainage'])}):</b><br/>{spec_html}
                 </div>
             </div>
-            """, unsafe_allow_html=True)
+            """)
 
             rv_b1, rv_b2 = st.columns(2)
             with rv_b1:
@@ -2448,7 +2502,7 @@ elif active_tab == "🗺️ Maps":
                 st.rerun()
 
     with rc_info:
-        st.markdown(f"""
+        _render_html(f"""
         <div class="atlas-card" style="border-top-color:#0d9488;">
             <span class="src-badge" style="background:#ccfbf1;color:#0f766e;">RAMSAR · {html.escape(sel_site['state'])}</span>
             <span class="gs-badge">IUCN: {html.escape(sel_site['iucn'])} · {html.escape(sel_site['wpa'])}</span>
@@ -2463,7 +2517,7 @@ elif active_tab == "🗺️ Maps":
                 {_fmt_card_html(sel_site['animal_note'])}
             </div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
 
         if rs_uid in st.session_state["open_ramsar_mcqs"] and sel_site.get("quick_mcq"):
             _render_popup_mcq_block(sel_site["quick_mcq"], rs_uid, sel_site["name"])
@@ -2473,21 +2527,21 @@ elif active_tab == "🗺️ Maps":
         kw_cols = st.columns(2)
         for idx, kw in enumerate(geography_atlas.KARNATAKA_PROTECTED_WETLANDS):
             with kw_cols[idx % 2]:
-                st.markdown(f"""
+                _render_html(f"""
                 <div class="atlas-card" style="border-top-color:#16a34a;">
                     <span class="src-badge" style="background:#dcfce7;color:#166534;">{html.escape(kw['type'])}</span>
                     <span class="gs-badge">{html.escape(kw['district'])}</span>
                     <h4 style="margin:6px 0;color:#0f172a;">🌳 {html.escape(kw['name'])}</h4>
                     <p style="font-size:0.86rem;color:#334155;margin:0;">{html.escape(kw['facts'])}</p>
                 </div>
-                """, unsafe_allow_html=True)
+                """)
 
     with st.expander(f"📋 Browse All {len(rs_all)} Indian Ramsar Flagship Animal Profiles (HD Grid)", expanded=False):
         r_cols = st.columns(2)
         for idx, rs in enumerate(rs_all):
             with r_cols[idx % 2]:
                 _render_hd_photo_box(rs["hd_animal_image"], f"{rs['name']} · {rs['animal_name']}")
-                st.markdown(f"""
+                _render_html(f"""
                 <div class="atlas-card" style="border-top-color:#0d9488;">
                     <span class="src-badge" style="background:#ccfbf1;color:#0f766e;">{html.escape(rs['state'])}</span>
                     <span class="gs-badge">IUCN: {html.escape(rs['iucn'])}</span>
@@ -2495,7 +2549,7 @@ elif active_tab == "🗺️ Maps":
                     <h4 style="margin:6px 0;color:#0f172a;">{html.escape(rs['animal_name'])}</h4>
                     <p style="font-size:0.85rem;color:#334155;margin:0;">{_fmt_card_html(rs['unique_features'])}</p>
                 </div>
-                """, unsafe_allow_html=True)
+                """)
                 if st.button("🔍 View Full HD Photo", key=f"zoom_grid_rs_{idx}", width="stretch"):
                     st.session_state["ramsar_hd_modal"] = {
                         "url": rs["hd_animal_image"],
@@ -2516,14 +2570,14 @@ elif active_tab == "🗺️ Maps":
         for idx, p in enumerate(filtered_places):
             with p_cols[idx % 2]:
                 headlines = "<br/>".join([f"• <b>{html.escape(it['title'])}</b> ({html.escape(it['source'])})" for it in p["items"][:3]])
-                st.markdown(f"""
+                _render_html(f"""
                 <div class="atlas-card" style="border-top-color: {'#e11d48' if p['scope']=='World' else '#ef4444'};">
                     <span class="src-badge">{p['scope'].upper()}</span>
                     <span class="gs-badge">{len(p['items'])} Story Tag(s)</span>
                     <h4 style="margin: 6px 0; color:#0f172a;">📍 {html.escape(p['name'])}</h4>
                     <p style="font-size:0.86rem; color:#334155; margin:0; line-height:1.5;">{headlines}</p>
                 </div>
-                """, unsafe_allow_html=True)
+                """)
 
 elif active_tab == "🔖 GS Vault":
     _render_tab_banner("vault", f"Saved GS Revision Vault ({len(vault_ids)}) · Profile: {active_profile}", "Bookmarked News Cards, Wildlife Species & Ramsar Sites ready for rapid revision & export", "#4f46e5")
@@ -2588,41 +2642,41 @@ elif active_tab == "📚 Static Core":
     c1, c2 = st.columns(2)
     with c1:
         kb = portal_content.STATIC_MODULES["karnataka_budget"]
-        st.markdown(f"""
+        _render_html(f"""
         <div class="static-card">
             <span class="gs-badge">{kb['weightage']}</span>
             <h4 style="color:#0f172a;margin:8px 0;">📊 {kb['title']}</h4>
             <div style="font-size:0.92rem;line-height:1.65;color:#334155;">{"<br>".join(kb['pointers'])}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
     with c2:
         kes = portal_content.STATIC_MODULES["karnataka_economic_survey"]
-        st.markdown(f"""
+        _render_html(f"""
         <div class="static-card">
             <span class="gs-badge">{kes['weightage']}</span>
             <h4 style="color:#0f172a;margin:8px 0;">📈 {kes['title']}</h4>
             <div style="font-size:0.92rem;line-height:1.65;color:#334155;">{"<br>".join(kes['pointers'])}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
     c3, c4 = st.columns(2)
     with c3:
         ks = portal_content.STATIC_MODULES["karnataka_schemes"]
-        st.markdown(f"""
+        _render_html(f"""
         <div class="static-card" style="border-top-color:#10b981;">
             <span class="gs-badge">{ks['weightage']}</span>
             <h4 style="color:#0f172a;margin:8px 0;">🟡 {ks['title']}</h4>
             <div style="font-size:0.92rem;line-height:1.65;color:#334155;">{"<br>".join(ks['pointers'])}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
     with c4:
         cs = portal_content.STATIC_MODULES["central_schemes"]
-        st.markdown(f"""
+        _render_html(f"""
         <div class="static-card" style="border-top-color:#3b82f6;">
             <span class="gs-badge">{cs['weightage']}</span>
             <h4 style="color:#0f172a;margin:8px 0;">🇮🇳 {cs['title']}</h4>
             <div style="font-size:0.92rem;line-height:1.65;color:#334155;">{"<br>".join(cs['pointers'])}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
 
 elif active_tab == "🧠 Static Recall":
     _render_tab_banner(
@@ -2663,7 +2717,7 @@ elif active_tab == "🧠 Static Recall":
         is_saved_rc = (rc["pib_id"] in vault_ids) if rc["pib_id"] else (rc_id in vault_ids)
         prompts_li = "".join(f"<li style='margin-bottom:4px;'>{html.escape(q)}</li>" for q in rc["recall_prompts"])
 
-        st.markdown(f"""
+        _render_html(f"""
         <div class="static-card" style="border-top-color:#7e22ce;">
             <div class="card-meta-row">
                 <div>
@@ -2684,7 +2738,7 @@ elif active_tab == "🧠 Static Recall":
                 <ol style="margin:6px 0 0 18px;padding:0;">{prompts_li}</ol>
             </div>
         </div>
-        """, unsafe_allow_html=True)
+        """)
 
         rb1, rb2, rb3 = st.columns([1.2, 1.0, 1.0])
         with rb1:
@@ -2719,11 +2773,11 @@ elif active_tab == "🧠 Static Recall":
 
         if is_revealed:
             bp_html = "<br/>".join(_fmt_card_html(ln.strip()) for ln in rc["static_blueprint"].splitlines() if ln.strip())
-            st.markdown(f"""
+            _render_html(f"""
             <div class="fodder-box" style="border-left-color:#7e22ce;background:#f5f3ff;">
                 <b>📚 Static Core Blueprint &amp; Prelims Traps:</b><br/>{bp_html}
             </div>
-            """, unsafe_allow_html=True)
+            """)
 
 elif active_tab == "📝 Practice Quiz":
     _render_tab_banner("quiz", "Daily Fresh News & Statement MCQ Sprint (@youtoupsc)", "Dynamic statement-based MCQs generated from today's news + curated PYQ traps", "#16a34a")
@@ -2818,7 +2872,7 @@ elif active_tab == "📝 Practice Quiz":
                 correct_q += 1
     acc_pct = int(round((correct_q / attempted_q) * 100)) if attempted_q else 0
 
-    st.markdown(f"""
+    _render_html(f"""
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
                 background:linear-gradient(135deg,#ecfdf5 0%,#eff6ff 100%);border:1.5px solid #86efac;
                 border-radius:12px;padding:10px 14px;margin-bottom:12px;">
@@ -2829,7 +2883,7 @@ elif active_tab == "📝 Practice Quiz":
             📊 Sprint Score: {correct_q}/{attempted_q} ({acc_pct}% Accuracy)
         </span>
     </div>
-    """, unsafe_allow_html=True)
+    """)
 
     for q in all_mcqs:
         _render_inline_mcq(q, f"quiz_tab_{q['id']}")

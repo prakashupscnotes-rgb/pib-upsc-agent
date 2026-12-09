@@ -372,7 +372,7 @@ class UPSCNewsAgent:
             sub_topic = "Polity"
 
         # 3. Science, Atomic Energy, AI, Digital Infra & Defence (GS-3)
-        elif self._has_keyword(text, ["atomic power", "criticality", "nuclear", "mrsam", "missile", "drdo", "frigate", "vindhyagiri", "defence", "military", "border", "coast guard", "undersea cable", "bhashini", "isro", "space", "quantum", "spectral ct", "biotechnology", "csir", "semiconductor", "artificial intelligence"]):
+        elif self._has_keyword(text, ["atomic power", "criticality", "nuclear", "mrsam", "missile", "drdo", "frigate", "vindhyagiri", "defence", "military", "border", "coast guard", "undersea cable", "bhashini", "isro", "space", "quantum", "spectral ct", "biotechnology", "csir", "semiconductor", "artificial intelligence", "sensor", "biosensor", "wearable", "supernova", "supernovae", "telecom"]):
             main_pillar = "National"
             gs_paper = "GS-3"
             if self._has_keyword(text, ["mrsam", "defence", "army", "navy", "air force", "missile", "drdo", "frigate", "vindhyagiri", "military", "border", "coast guard"]):
