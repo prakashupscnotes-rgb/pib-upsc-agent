@@ -673,17 +673,31 @@ class OverheadInspector:
         }
 
     @staticmethod
-    def audit_and_repair_all(force_reverify_images: bool = False) -> Dict[str, Any]:
-        """Sweeps entire DB: strips paywalls, repairs broken/junk images online, fixes titles."""
+    def _has_corrupted_concat(text: str) -> bool:
+        if not text:
+            return False
+        return scraper.fix_concatenated_words(text) != text
+
+    @staticmethod
+    def audit_and_repair_all(force_reverify_images: bool = False, only_unverified: bool = False) -> Dict[str, Any]:
+        """Sweeps DB: strips paywalls, repairs broken/junk images online, fixes titles.
+        When only_unverified=True (and force_reverify_images=False), skips already verified healthy records
+        to avoid O(N) network fetches during routine twice-daily cycles.
+        """
         database.init_db()
         conn = database.get_connection()
-        c = conn.cursor()
-        c.execute(
-            "SELECT pib_id, title, short_summary, prelims_facts, mains_pointer, raw_content, "
-            "source_name, subject_group, main_pillar, image_url, link FROM articles"
-        )
-        rows = c.fetchall()
-        conn.close()
+        try:
+            c = conn.cursor()
+            sql = (
+                "SELECT pib_id, title, short_summary, prelims_facts, mains_pointer, raw_content, "
+                "source_name, subject_group, main_pillar, image_url, link, image_verified, content_verified FROM articles"
+            )
+            if only_unverified and not force_reverify_images:
+                sql += " WHERE image_verified = 0 OR content_verified = 0 OR image_url IS NULL OR image_url = '' OR image_url LIKE 'static/%'"
+            c.execute(sql)
+            rows = c.fetchall()
+        finally:
+            conn.close()
 
         total = len(rows)
         repaired_titles = 0
@@ -706,10 +720,10 @@ class OverheadInspector:
             link = r["link"] or ""
 
             needs_clean = False
-            needs_img = force_reverify_images or is_junk_or_generic_url(img) or not check_image_health(img)
+            needs_img = force_reverify_images or is_junk_or_generic_url(img) or (not img.startswith("http")) or not check_image_health(img)
 
-            summary_bad = any(pw in summary.lower() for pw in scraper.PAYWALL_NOISE) or bool(re.search(r'[a-z][A-Z][a-z]{2,}', summary))
-            title_bad = len(title) <= 10 or title.endswith(" Dr") or title.endswith(" ₹2") or bool(re.search(r'[a-z][A-Z][a-z]{2,}', title))
+            summary_bad = any(pw in summary.lower() for pw in scraper.PAYWALL_NOISE) or OverheadInspector._has_corrupted_concat(summary)
+            title_bad = len(title) <= 10 or title.endswith(" Dr") or title.endswith(" ₹2") or OverheadInspector._has_corrupted_concat(title)
 
             if (summary_bad or title_bad or needs_img) and link.startswith("http"):
                 if "pib.gov.in" in link and (title_bad or needs_img or summary_bad):
@@ -749,10 +763,8 @@ class OverheadInspector:
                 import agent as _upsc_agent
                 is_bad, _ = _upsc_agent.is_low_yield_tabloid(title, content)
                 if is_bad:
-                    conn_b = database.get_connection()
-                    conn_b.execute("UPDATE articles SET is_relevant = 0 WHERE pib_id = ?", (pid,))
-                    conn_b.commit()
-                    conn_b.close()
+                    with database.db_session() as conn_b:
+                        conn_b.execute("UPDATE articles SET is_relevant = 0 WHERE pib_id = ?", (pid,))
                     continue
                 # Refresh Prelims Trap (3 bolded facts + Static Linkage) & Mains Fodder if outdated format
                 if "**Static Linkage:**" not in (prelims or "") or not prelims.strip():
@@ -766,6 +778,15 @@ class OverheadInspector:
             except Exception:
                 pass
 
+            changed = (
+                cleaned["image_url"] != (r["image_url"] or "")
+                or cleaned["title"] != (r["title"] or "")
+                or cleaned["short_summary"] != (r["short_summary"] or "")
+                or cleaned["prelims_facts"] != (r["prelims_facts"] or "")
+                or cleaned["mains_pointer"] != (r["mains_pointer"] or "")
+                or not r["image_verified"]
+                or not r["content_verified"]
+            )
             if cleaned["image_url"] != (r["image_url"] or ""):
                 repaired_images += 1
             if cleaned["title"] != (r["title"] or ""):
@@ -773,16 +794,17 @@ class OverheadInspector:
             if cleaned["short_summary"] != (r["short_summary"] or ""):
                 repaired_summaries += 1
 
-            database.update_article_verification(
-                pib_id=pid,
-                title=cleaned["title"],
-                short_summary=cleaned["short_summary"],
-                prelims_facts=cleaned["prelims_facts"],
-                mains_pointer=cleaned["mains_pointer"],
-                image_url=cleaned["image_url"],
-                image_verified=1,
-                content_verified=1
-            )
+            if changed:
+                database.update_article_verification(
+                    pib_id=pid,
+                    title=cleaned["title"],
+                    short_summary=cleaned["short_summary"],
+                    prelims_facts=cleaned["prelims_facts"],
+                    mains_pointer=cleaned["mains_pointer"],
+                    image_url=cleaned["image_url"],
+                    image_verified=1,
+                    content_verified=1
+                )
 
             audit_log.append({
                 "pib_id": pid,

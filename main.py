@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import config
 import database
 from scraper import PIBScraper
+import agent as agent_module
 from agent import UPSCNewsAgent
 from telegram_notifier import TelegramNotifier
 import media_verifier
@@ -184,7 +185,7 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
                     relevant_found += 1
                     print(f"  -> ✅ RELEVANT: Tagged as {clean_gs} [{clean_subject}] | {verified_title[:50]}...")
                     try:
-                        fresh_mcq = engine.generate_mcq_for_article(
+                        fresh_mcq = agent.generate_mcq_for_article(
                             {
                                 "pib_id": prid,
                                 "title": verified_title,
@@ -238,9 +239,9 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
             removed_dups = database.deduplicate_all()
             if removed_dups:
                 print(f"[Dedup] Cleaned {removed_dups} duplicate item(s).")
-            print("[Overhead Inspector] Sweeping database for health & image verification...")
-            media_verifier.OverheadInspector.audit_and_repair_all()
-            created_mcqs = agent.ensure_fresh_daily_mcqs(limit=12)
+            print("[Overhead Inspector] Sweeping unverified records for health & image verification...")
+            media_verifier.OverheadInspector.audit_and_repair_all(force_reverify_images=False, only_unverified=True)
+            created_mcqs = agent_module.ensure_fresh_daily_mcqs(limit=12)
             if created_mcqs:
                 print(f"[Daily MCQ] Generated {created_mcqs} fresh Prelims MCQ(s) from latest articles.")
         except Exception as e_ovh:

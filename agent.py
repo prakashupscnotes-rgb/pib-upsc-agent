@@ -1,5 +1,7 @@
 import json
 import re
+import time
+import urllib.parse
 from typing import Dict, Any, List, Tuple
 import config
 
@@ -41,6 +43,8 @@ Output Fields When Relevant:
 - "ministry_en": Ministry / Authority in English.
 - "gs_paper": One of ["GS-1", "GS-2", "GS-3", "GS-4", "Prelims Pointer"].
 - "subject_group": One of ["Defence & Security", "Science & Technology", "Economy & Infrastructure", "Environment & Agriculture", "Polity & Governance", "International Relations", "Social Justice & Health", "Art & Culture"].
+- "main_pillar": One of ["National", "Karnataka", "International", "Miscellaneous"].
+- "sub_topic": Short sub-topic label (e.g., "Polity", "Economy", "Science & Tech", "Defence & Security", "Environment", "History & Culture", "Health & Society", "I. Groupings", "I. Organisations", "I. Summit", "Schemes", "Acts (2026)").
 - "short_summary": 50-75 words crisp plain-English summary answering What, Why, and Key Provisions.
 - "prelims_facts": Exactly 3 crisp bolded bullets ending with a Static Linkage bullet (e.g. "• **Authority:** ...\\n• **Key Metric:** ...\\n• **Static Linkage:** ...").
 - "mains_pointer": Ready-to-use 2-line Mains answer intro/data point citing constitutional articles, indices, or institutional mechanisms.
@@ -60,6 +64,8 @@ Respond ONLY with valid JSON in this exact structure (ENGLISH ONLY):
   "ministry_en": "Authority or Ministry name in English",
   "gs_paper": "GS-1 / GS-2 / GS-3 / GS-4 / Prelims Pointer",
   "subject_group": "Defence & Security / Science & Technology / Economy & Infrastructure / Environment & Agriculture / Polity & Governance / International Relations / Social Justice & Health / Art & Culture",
+  "main_pillar": "National / Karnataka / International / Miscellaneous",
+  "sub_topic": "Short sub-topic label",
   "short_summary": "50-75 words crisp policy summary in English",
   "prelims_facts": "• **Key Entity:** ...\\n• **Core Fact:** ...\\n• **Static Linkage:** ...",
   "mains_pointer": "2-sentence ready-to-use Mains Fodder intro/data point (English only)"
@@ -125,6 +131,19 @@ _TABLOID_ZERO_YIELD_PATTERNS = [
     "vandalizing of his office",
     "flout bank account norms",
     "here are the big stories from",
+    "intimidated them",
+    "doctors versus",
+    "versus aap",
+    "versus bjp",
+    "versus congress",
+    "tantalising hunt",
+    "elusive vandalur tiger",
+    "manufactured drama",
+    "party workers clash",
+    "slapped",
+    "scuffle",
+    "defamation suit",
+    "celebrates birthday",
 ]
 
 # Deterministic GS-aligned headline upgrades for long/noisy source titles
@@ -181,13 +200,17 @@ _SYLLABUS_TITLE_REWRITES = [
 def is_low_yield_tabloid(title: str, content: str = "") -> Tuple[bool, str]:
     """Detects tabloid crime, border gossip, or routine partisan chatter with zero UPSC/KEA yield."""
     t_low = (title or "").strip().lower()
-    head_low = f"{t_low} {(content or '')[:280].lower()}"
+    head_low = f"{t_low} {(content or '')[:320].lower()}"
     for pat in _TABLOID_ZERO_YIELD_PATTERNS:
         if pat in t_low or pat in head_low:
             return True, f"Filtered low-yield/tabloid item ({pat})."
     # Catch clickbait two-sentence teaser titles common in entertainment/crime tabs
     if "then, his " in t_low or "then, her " in t_low or "here's what happened" in t_low:
         return True, "Filtered sensationalist clickbait headline."
+    # Catch local MLA/party personal spats lacking statutory/constitutional policy terms
+    if re.search(r"\b(?:mla|mp|corporator|councillor)\b.*\b(?:intimidated|abused|manhandled|threatened|versus)\b", head_low):
+        if not re.search(r"\b(?:privilege|speaker|anti-defection|supreme court|high court|representation of the people|article\s+\d+)\b", head_low):
+            return True, "Filtered local political dispute lacking constitutional/policy relevance."
     return False, ""
 
 
@@ -238,11 +261,11 @@ class UPSCNewsAgent:
             }
 
         if self.client:
-            models_to_try = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
+            models_to_try = list(getattr(config, "GEMINI_MODELS", ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")))
             truncated_content = content[:4000] if content else title
             prompt = USER_PROMPT.format(title=title, ministry=ministry, content=truncated_content)
 
-            for model_name in models_to_try:
+            for attempt_idx, model_name in enumerate(models_to_try):
                 try:
                     response = self.client.models.generate_content(
                         model=model_name,
@@ -253,20 +276,25 @@ class UPSCNewsAgent:
                             temperature=0.2,
                         )
                     )
-                    result_text = response.text.strip()
+                    result_text = (response.text or "").strip()
                     if result_text.startswith("```json"):
                         result_text = result_text[7:]
                     if result_text.endswith("```"):
                         result_text = result_text[:-3]
 
-                    data = json.loads(result_text)
+                    data = json.loads(result_text.strip())
                     if "is_relevant" in data:
                         if data.get("title_en"):
                             data["title_en"] = rewrite_headline_for_exams(
                                 data["title_en"], content, data.get("gs_paper", ""), data.get("subject_group", "")
                             )
+                        data.setdefault("main_pillar", "Karnataka" if "karnataka" in (title + " " + ministry).lower() else "National")
+                        data.setdefault("sub_topic", data.get("subject_group", "General"))
                         return data
-                except Exception:
+                except Exception as exc:
+                    print(f"[Agent] Gemini analyze notice ({model_name}): {type(exc).__name__}: {str(exc)[:140]}")
+                    if "429" in str(exc) or "quota" in str(exc).lower():
+                        time.sleep(min(2.0, 0.5 * (attempt_idx + 1)))
                     continue
 
         return self._intelligent_upsc_summarizer(title, ministry, content)
@@ -408,6 +436,30 @@ class UPSCNewsAgent:
             sub_topic = "Awards" if self._has_keyword(text, ["award", "prize", "padma"]) else "Reports and Index"
             gs_paper = "Prelims Pointer"
             subject_group = "General"
+        else:
+            # Require at least one genuine policy/governance/exam signal for generic press clippings
+            is_official_wire = any(w in (ministry or "").lower() for w in ["ministry", "government of india", "prime minister", "government of karnataka", "cabinet", "niti", "pib"])
+            has_exam_signal = self._has_keyword(
+                text,
+                [
+                    "bill", "act", "parliament", "policy", "scheme", "yojana", "cabinet",
+                    "commission", "tribunal", "supreme court", "high court", "amendment",
+                    "ordinance", "budget", "fiscal", "infrastructure", "mission", "mou",
+                    "regulation", "guidelines", "framework", "census", "tariff", "subsidy",
+                ],
+            )
+            if not is_official_wire and not has_exam_signal:
+                return {
+                    "is_relevant": False,
+                    "relevance_reason": "No clear UPSC/KEA policy, statutory, or syllabus signal.",
+                    "title_en": title,
+                    "ministry_en": ministry,
+                    "gs_paper": "Prelims Pointer",
+                    "subject_group": "General",
+                    "short_summary": "",
+                    "prelims_facts": "",
+                    "mains_pointer": "",
+                }
 
         # Rewrite headline cleanly into syllabus hook
         latin_letters = re.findall(r"[a-zA-Z]", title or "")
@@ -439,12 +491,10 @@ class UPSCNewsAgent:
         clean_content = re.sub(r"[\u0900-\u0d7f]", "", content or "").strip()
         try:
             import scraper as _scraper_mod
-            for pw in _scraper_mod.PAYWALL_NOISE:
-                clean_content = re.sub(re.escape(pw) + r"[^\n]*(?:\n|$)", " ", clean_content, flags=re.I)
+            clean_content = _scraper_mod.clean_paywall_and_whitespace(clean_content)
         except Exception:
             for pw in ["you don't have any active subscription", "account subscription benefits alongside premium stories", "subscribed with another email", "logout and login with that one"]:
                 clean_content = re.sub(re.escape(pw) + r"[^\n]*(?:\n|$)", " ", clean_content, flags=re.I)
-        clean_content = re.sub(r"([a-z])([A-Z][a-z]{2,})", r"\1. \2", clean_content)
         paragraphs = [p.strip() for p in clean_content.split("\n\n") if len(p.strip()) > 35]
 
         summary_sentences = []
@@ -570,7 +620,7 @@ Respond ONLY with valid JSON:
   "explanation": "..."
 }}
 """
-            for model_name in ["gemini-2.0-flash", "gemini-1.5-flash"]:
+            for model_name in list(getattr(config, "GEMINI_MODELS", ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"))):
                 try:
                     resp = self.client.models.generate_content(
                         model=model_name,
@@ -607,16 +657,16 @@ Respond ONLY with valid JSON:
                             "source_title": title,
                             "published_date": pub_date,
                         }
-                except Exception:
+                except Exception as exc:
+                    print(f"[Agent] Gemini MCQ notice ({model_name}): {type(exc).__name__}: {str(exc)[:140]}")
                     continue
 
         # Deterministic UPSC Statement-Trap Builder
         try:
             import scraper as _scr_clean
-            summary_cleaned = _scr_clean.clean_paywall_and_whitespace(summary)
+            clean_summary_text = _scr_clean.clean_paywall_and_whitespace(summary)
         except Exception:
-            summary_cleaned = summary
-        clean_summary_text = re.sub(r"([a-z])([A-Z]{2,}[a-z]*|[A-Z][a-z]{2,})", r"\1. \2", summary_cleaned)
+            clean_summary_text = summary
         clean_summary_sents = [
             s.strip()
             for s in re.split(r"(?<=[.!?])\s+", clean_summary_text)

@@ -7,7 +7,7 @@ Interactive Animated Forest Habitat Scene for the Wildlife Tab:
 """
 
 import json
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import media_verifier
 import portal_content
 import thematic_assets
@@ -18,6 +18,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
     narrators = [
         {
             "id": "snow_leopard",
+            "vault_id": "species_snow_leopard",
             "name": "Snow Leopard",
             "scientific": "Panthera uncia",
             "wiki_title": "Snow leopard",
@@ -40,6 +41,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "black_necked_crane",
+            "vault_id": "species_black_necked_crane",
             "name": "Black-necked Crane",
             "scientific": "Grus nigricollis",
             "wiki_title": "Black-necked crane",
@@ -62,6 +64,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "hornbill",
+            "vault_id": "species_hornbill",
             "name": "Great Indian Hornbill",
             "scientific": "Buceros bicornis",
             "wiki_title": "Great hornbill",
@@ -89,6 +92,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "bustard",
+            "vault_id": "species_great_indian_bustard",
             "name": "Great Indian Bustard",
             "scientific": "Ardeotis nigriceps",
             "wiki_title": "Great Indian bustard",
@@ -116,6 +120,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "tiger",
+            "vault_id": "species_bengal_tiger",
             "name": "Bengal Tiger",
             "scientific": "Panthera tigris tigris",
             "wiki_title": "Bengal tiger",
@@ -138,6 +143,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "king_cobra",
+            "vault_id": "species_king_cobra",
             "name": "King Cobra",
             "scientific": "Ophiophagus hannah",
             "wiki_title": "King cobra",
@@ -160,6 +166,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "otter",
+            "vault_id": "species_smooth_otter",
             "name": "Smooth-Coated Otter",
             "scientific": "Lutrogale perspicillata",
             "wiki_title": "Smooth-coated otter",
@@ -182,6 +189,7 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
         },
         {
             "id": "dolphin",
+            "vault_id": "species_gangetic_dolphin",
             "name": "Gangetic River Dolphin",
             "scientific": "Platanista gangetica",
             "wiki_title": "South Asian river dolphin",
@@ -214,10 +222,15 @@ def get_forest_narrators() -> List[Dict[str, Any]]:
     return narrators
 
 
-def render_animated_wildlife_habitat_html() -> str:
+def render_animated_wildlife_habitat_html(
+    saved_vault_ids: Optional[set] = None,
+    narrators_override: Optional[List[Dict[str, Any]]] = None,
+) -> str:
     """Renders Biome-Switchable Animated Vector Habitat with Karnataka Layer, + Vault, Quick MCQ & Auto-Shorts."""
-    narrators = get_forest_narrators()
+    narrators = narrators_override if narrators_override is not None else get_forest_narrators()
     narrators_json = json.dumps(narrators, ensure_ascii=False).replace("</", "<\\/")
+    pre_saved = sorted(str(x) for x in (saved_vault_ids or set()))
+    pre_saved_json = json.dumps(pre_saved)
 
     paw_uri = thematic_assets._svg_data_uri(thematic_assets._CURSOR_SVGS["wildlife_def"][0])
     leaf_uri = thematic_assets._svg_data_uri(thematic_assets._CURSOR_SVGS["wildlife_ptr"][0])
@@ -575,8 +588,15 @@ def render_animated_wildlife_habitat_html() -> str:
   var kaOnly = false;
   var autoTimer = null;
   var showMcq = false;
+  var preSaved = {pre_saved_json};
   var localVault = [];
   try {{ localVault = JSON.parse(localStorage.getItem("yt_wildlife_vault") || "[]"); }} catch (e) {{}}
+  preSaved.forEach(function(sid) {{
+    var hit = narrators.find(function(n) {{ return (n.vault_id || ("species_" + n.id)) === sid || n.id === sid; }});
+    if (hit && localVault.indexOf(hit.id) === -1) {{
+      localVault.push(hit.id);
+    }}
+  }});
 
   var layer = document.getElementById("hotspotsLayer");
 
@@ -610,9 +630,16 @@ def render_animated_wildlife_habitat_html() -> str:
   function toggleCanvasVault() {{
     var n = getActiveNarrator();
     var idx = localVault.indexOf(n.id);
+    var op = "add";
     if (idx === -1) localVault.push(n.id);
-    else localVault.splice(idx, 1);
+    else {{ localVault.splice(idx, 1); op = "del"; }}
     try {{ localStorage.setItem("yt_wildlife_vault", JSON.stringify(localVault)); }} catch (e) {{}}
+    try {{
+      var vid = n.vault_id || ("species_" + n.id);
+      if (window.parent && window.parent !== window) {{
+        window.parent.postMessage({{ type: "yt_vault_op", id: vid, op: op }}, "*");
+      }}
+    }} catch (e) {{}}
     updateVaultBtn(n.id);
   }}
 

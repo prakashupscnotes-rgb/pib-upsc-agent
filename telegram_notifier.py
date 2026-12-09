@@ -18,9 +18,17 @@ class TelegramNotifier:
     def is_configured(self) -> bool:
         return bool(self.bot_token and self.chat_id and self.bot_token != "your_telegram_bot_token_here")
 
-    def format_message(self, article: Dict[str, Any]) -> str:
+    @staticmethod
+    def _normalize_article_link(raw_link: str) -> str:
+        link = str(raw_link or config.PIB_BASE_URL).strip()
+        if "pib.gov.in" in link.lower() and "lang=" not in link.lower():
+            link += "&lang=1" if "?" in link else "?lang=1"
+        return link
+
+    def format_message(self, article: Dict[str, Any], max_len: int = 4096) -> str:
         """
-        Formats article into a clean, readable Inshorts-style HTML card.
+        Formats article into a clean, readable Inshorts-style HTML card
+        safely bounded within Telegram's 4096-character message limit.
         """
         source = html.escape(str(article.get("source_name", "PIB (Official)")))
         pillar = html.escape(str(article.get("main_pillar", "National")))
@@ -28,28 +36,48 @@ class TelegramNotifier:
         gs_paper = html.escape(str(article.get("gs_paper", "UPSC GS")))
         title = html.escape(str(article.get("title", "")))
         ministry = html.escape(str(article.get("ministry", "Government of India")))
-        summary = html.escape(str(article.get("short_summary", "")))
-        prelims = html.escape(str(article.get("prelims_facts", "")))
-        mains = html.escape(str(article.get("mains_pointer", "")))
-        link = article.get("link", config.PIB_BASE_URL)
-        if "pib.gov.in" in link and "lang=" not in link.lower():
-            link += "&lang=1" if "?" in link else "?lang=1"
+        summary_raw = str(article.get("short_summary", "") or "").strip()
+        prelims_raw = str(article.get("prelims_facts", "") or "").strip()
+        mains_raw = str(article.get("mains_pointer", "") or "").strip()
+        link = self._normalize_article_link(article.get("link", config.PIB_BASE_URL))
+        safe_href = html.escape(link, quote=True)
 
-        msg = (
+        header = (
             f"📡 <b>{source}</b> | 📁 <b>{pillar}</b> › <i>{sub_topic}</i>\n"
             f"🏛 <b>{gs_paper}</b> • 🏢 <i>{ministry}</i>\n\n"
             f"📌 <b>{title}</b>\n\n"
-            f"📝 <b>Short Summary:</b>\n{summary}\n\n"
         )
+        footer = f'🔗 <a href="{safe_href}">Click here to open Full Article</a>'
 
-        if prelims and prelims.strip():
-            msg += f"🎯 <b>Prelims High-Yield Facts:</b>\n{prelims}\n\n"
+        def _assemble(s_txt: str, p_txt: str, m_txt: str) -> str:
+            parts = [header, f"📝 <b>Short Summary:</b>\n{html.escape(s_txt)}\n\n"]
+            if p_txt:
+                parts.append(f"🎯 <b>Prelims High-Yield Facts:</b>\n{html.escape(p_txt)}\n\n")
+            if m_txt:
+                parts.append(f"💡 <b>Mains Dimension:</b>\n{html.escape(m_txt)}\n\n")
+            parts.append(footer)
+            return "".join(parts)
 
-        if mains and mains.strip():
-            msg += f"💡 <b>Mains Dimension:</b>\n{mains}\n\n"
+        msg = _assemble(summary_raw, prelims_raw, mains_raw)
+        if len(msg) <= max_len:
+            return msg
 
-        msg += f"🔗 <a href=\"{link}\">Click here to open Full Article</a>"
-        return msg
+        # Trim body sections gracefully before HTML escaping so tags are never severed
+        def _clip(txt: str, cap: int) -> str:
+            if len(txt) <= cap:
+                return txt
+            return txt[: max(0, cap - 1)].rstrip() + "…"
+
+        s_trim = _clip(summary_raw, 900)
+        p_trim = _clip(prelims_raw, 900)
+        m_trim = _clip(mains_raw, 600)
+        msg = _assemble(s_trim, p_trim, m_trim)
+        if len(msg) <= max_len:
+            return msg
+
+        # Hard budget fallback on summary if title/header is unusually long
+        avail = max(80, max_len - len(header) - len(footer) - 80)
+        return _assemble(_clip(summary_raw, avail), "", "")
 
     def send_article(self, article: Dict[str, Any]) -> bool:
         """
@@ -61,7 +89,7 @@ class TelegramNotifier:
             return False
 
         message_html = self.format_message(article)
-        link = article.get("link", config.PIB_BASE_URL)
+        link = self._normalize_article_link(article.get("link", config.PIB_BASE_URL))
         yt_link = article.get("youtube_link", "")
         url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
 

@@ -1,39 +1,34 @@
 import streamlit as st
 import os
 import re
+import io
+import csv
 import time
 import html
 import json
 import base64
 import threading
 import urllib.parse
-import importlib
+from pathlib import Path
 import pandas as pd
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timedelta, timezone
+import config
 import database
-importlib.reload(database)
 import scraper
 import agent
-importlib.reload(agent)
 import portal_content
-importlib.reload(portal_content)
 import geography_atlas
-importlib.reload(geography_atlas)
 import media_verifier
-importlib.reload(media_verifier)
 import interactive_map
-importlib.reload(interactive_map)
 import thematic_assets
-importlib.reload(thematic_assets)
 import wildlife_habitat
-importlib.reload(wildlife_habitat)
 import defence_space_catalog
-importlib.reload(defence_space_catalog)
 
+_LOGO_ICON_PATH = Path(__file__).resolve().parent / "logo.png"
 st.set_page_config(
-    page_title="You to UPSC | KEA & UPSC Current Affairs Portal",
-    page_icon="🦅",
+    page_title="You to Upsc | KEA & UPSC Current Affairs Portal",
+    page_icon=str(_LOGO_ICON_PATH) if _LOGO_ICON_PATH.exists() else "🦅",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
@@ -125,14 +120,172 @@ def _embed_html(markup: str, height: int = 1, hidden: bool = False):
         st.components.v1.html(markup, height=0 if hidden else int(height), scrolling=False)
 
 
-# Initialize SQLite & Live Habit State
+# Initialize SQLite & Active Study Profile Habit State
 database.init_db()
-habit_state = database.get_daily_habit_state()
+_qp_profile = ""
+try:
+    _qp_profile = str(st.query_params.get("profile", "") or "").strip()
+except Exception:
+    _qp_profile = ""
+if "study_profile" not in st.session_state:
+    st.session_state["study_profile"] = _qp_profile or "default"
+active_profile = database._norm_profile(st.session_state.get("study_profile", "default"))
+
+
+def _resolve_iframe_custom_card(vid: str):
+    if vid.startswith("species_"):
+        for sp in portal_content.SPECIES_IN_NEWS:
+            if sp["id"] == vid:
+                hd = media_verifier.fetch_wikipedia_hd_original(sp.get("wiki_title", sp["name"]), sp["image_url"])
+                return {
+                    "pib_id": vid,
+                    "title": f"{sp['name']} ({sp['iucn_status']} · {sp['wpa_schedule']})",
+                    "gs_paper": "GS-3 / Environment",
+                    "source_name": "Wildlife PYQ Vault",
+                    "short_summary": f"{sp['why_in_news']} Protected Areas: {sp.get('protected_areas','')}.",
+                    "prelims_facts": f"• **IUCN Status:** {sp['iucn_status']}\n• **WPA 1972 / CITES:** {sp['wpa_schedule']} | {sp['cites']}\n• **PYQ Relevance:** {sp.get('pyq_tag','')}",
+                    "mains_pointer": sp["karnataka_link"],
+                    "image_url": hd,
+                    "link": "",
+                }
+    elif vid.startswith("ramsar_"):
+        rid = vid.replace("ramsar_", "", 1)
+        for rs in geography_atlas.INDIA_RAMSAR_SITES:
+            if rs["id"] == rid:
+                hd = media_verifier.fetch_wikipedia_hd_original(rs["animal_wiki"])
+                return {
+                    "pib_id": vid,
+                    "title": f"{rs['name']} — {rs['animal_name']}",
+                    "gs_paper": "GS-3 / Ramsar",
+                    "source_name": "Ramsar PYQ Vault",
+                    "short_summary": f"{rs['unique_features']} Flagship Species: {rs['animal_name']}.",
+                    "prelims_facts": f"• **River Basin:** {rs['river_basin']}\n• **IUCN / WPA:** {rs['iucn']} | {rs['wpa']}\n• **PYQ Relevance:** {rs.get('pyq_tag','')}",
+                    "mains_pointer": rs["animal_note"],
+                    "image_url": hd,
+                    "link": "",
+                }
+    return None
+
+
+try:
+    _qp_vsync = str(st.query_params.get("vsync", "") or "").strip()
+    _qp_tab = str(st.query_params.get("tab", "") or "").strip().lower()
+    if _qp_vsync:
+        for pair in _qp_vsync.split(","):
+            if ":" not in pair:
+                continue
+            vid_raw, op = pair.rsplit(":", 1)
+            vid_clean = vid_raw.strip()
+            if not vid_clean:
+                continue
+            if op == "del":
+                database.remove_vault_item(vid_clean, profile_id=active_profile)
+            else:
+                card = _resolve_iframe_custom_card(vid_clean)
+                database.upsert_vault_item(vid_clean, custom_card=card, profile_id=active_profile)
+                database.record_mastered_item(vid_clean, profile_id=active_profile)
+        del st.query_params["vsync"]
+    if _qp_tab == "vault":
+        st.session_state["shorts_mode"] = False
+        st.session_state["active_nav_tab"] = "🔖 GS Vault"
+        st.session_state["active_tab"] = "🔖 GS Vault"
+        del st.query_params["tab"]
+except Exception:
+    pass
+
+habit_state = database.get_daily_habit_state(profile_id=active_profile)
 vault_ids = habit_state["vault_ids"]
 mastered_ids = habit_state["mastered_ids"]
 quota_count = habit_state["quota_count"]
 quota_target = habit_state["quota_target"]
 streak_days = habit_state["streak_days"]
+
+# Hydrate persisted preferences & quiz attempts for active profile
+if st.session_state.get("_prefs_profile") != active_profile:
+    st.session_state["_prefs_profile"] = active_profile
+    st.session_state["dark_mode"] = database.get_profile_pref("dark_mode", "0", active_profile) == "1"
+    st.session_state["compact_mode"] = database.get_profile_pref("compact_mode", "0", active_profile) == "1"
+    st.session_state["focus_mode"] = database.get_profile_pref("focus_mode", "0", active_profile) == "1"
+    st.session_state["unmastered_only"] = database.get_profile_pref("unmastered_only", "0", active_profile) == "1"
+    st.session_state["ui_dark_toggle"] = st.session_state["dark_mode"]
+    st.session_state["ui_compact_toggle"] = st.session_state["compact_mode"]
+    st.session_state["ui_focus_toggle"] = st.session_state["focus_mode"]
+    st.session_state["ui_unmast_toggle"] = st.session_state["unmastered_only"]
+    st.session_state["mcq_answers"] = database.get_quiz_attempts(profile_id=active_profile)
+
+if "_pending_dark_toggle" in st.session_state:
+    st.session_state["ui_dark_toggle"] = bool(st.session_state.pop("_pending_dark_toggle"))
+
+dark_mode = bool(st.session_state.get("dark_mode", False))
+compact_mode = bool(st.session_state.get("compact_mode", False))
+focus_mode = bool(st.session_state.get("focus_mode", False))
+unmastered_only = bool(st.session_state.get("unmastered_only", False))
+st.session_state.setdefault("ui_dark_toggle", dark_mode)
+st.session_state.setdefault("ui_compact_toggle", compact_mode)
+st.session_state.setdefault("ui_focus_toggle", focus_mode)
+st.session_state.setdefault("ui_unmast_toggle", unmastered_only)
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_recent_articles(
+    limit: int = 50,
+    gs_filter=None,
+    subject_filter=None,
+    search_query=None,
+    pillar_filter=None,
+    sub_topic_filter=None,
+    date_filter=None,
+    source_filter=None,
+    sort_by: str = "published",
+):
+    return database.get_recent_articles(
+        limit=limit,
+        gs_filter=gs_filter,
+        subject_filter=subject_filter,
+        search_query=search_query,
+        pillar_filter=pillar_filter,
+        sub_topic_filter=sub_topic_filter,
+        date_filter=date_filter,
+        source_filter=source_filter,
+        sort_by=sort_by,
+    )
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_latest_mcqs(limit: int = 30):
+    return database.get_latest_daily_mcqs(limit=limit)
+
+
+@st.cache_data(ttl=180, show_spinner=False)
+def _cached_dashboard_stats():
+    return database.get_dashboard_stats()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_wiki_hd(title: str, fallback: str = ""):
+    return media_verifier.fetch_wikipedia_hd_original(title, fallback)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _cached_map_data():
+    return interactive_map.get_map_data()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_forest_narrators():
+    return wildlife_habitat.get_forest_narrators()
+
+
+@st.cache_data(ttl=180, show_spinner=False)
+def _cached_live_geo_places(limit: int = 120):
+    return interactive_map.extract_live_places_in_news(limit=limit)
+
+
+def _is_admin_unlocked() -> bool:
+    pin_expected = (config.ADMIN_PIN or "").strip()
+    if not pin_expected:
+        return True
+    return st.session_state.get("admin_pin_input", "").strip() == pin_expected
 
 # Core Study Tabs (ONE unified Zepto-Style Bento Card Navigation Bar; Vault, Ops & Shorts moved to top header)
 CORE_TABS = [
@@ -224,7 +377,7 @@ st.markdown(f"""
     html, body, .stApp, [data-testid="stAppViewContainer"] {{
         background: #f8fafc;
         max-width: 100vw !important;
-        overflow-x: hidden !important;
+        overflow-x: clip !important;
     }}
     .block-container {{
         padding-top: 0.65rem !important;
@@ -321,12 +474,12 @@ st.markdown(f"""
         text-decoration: none !important;
     }}
 
-    /* 2. Zepto-Style Bento Subject Card Strip (Desktop 5x2 grid -> Tablet/Mobile 2x5 symmetrical grid) */
+    /* 2. Single-Row Sticky Zepto-Style Subject Card Strip (10 cols desktop -> horizontal scroll strip mobile) */
     {_NAV_ROW_SEL} {{
         display: grid !important;
-        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-        gap: 8px !important;
-        padding: 4px 2px 12px 2px !important;
+        grid-template-columns: repeat(10, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+        padding: 4px 2px 8px 2px !important;
     }}
     {_NAV_COL_SEL} {{
         width: 100% !important;
@@ -343,11 +496,11 @@ st.markdown(f"""
         flex-direction: column !important;
         align-items: flex-start !important;
         justify-content: space-between !important;
-        gap: 5px !important;
-        padding: 8px 10px 8px 10px !important;
-        min-height: 86px !important;
+        gap: 4px !important;
+        padding: 7px 8px 7px 8px !important;
+        min-height: 68px !important;
         width: 100% !important;
-        border-radius: 16px !important;
+        border-radius: 14px !important;
         overflow: hidden !important;
         text-align: left !important;
         white-space: normal !important;
@@ -374,12 +527,12 @@ st.markdown(f"""
         max-width: 100% !important;
     }}
     {_NAV_BTN_P_SEL} {{
-        font-size: 0.80rem !important;
+        font-size: 0.72rem !important;
         font-weight: 900 !important;
         color: #0f172a !important;
         text-align: left !important;
         margin: 0 !important;
-        line-height: 1.15 !important;
+        line-height: 1.12 !important;
         letter-spacing: -0.15px !important;
         text-decoration: none !important;
     }}
@@ -392,12 +545,12 @@ st.markdown(f"""
         background: rgba(255, 255, 255, 0.94) !important;
         border: 1px solid rgba(15, 23, 42, 0.10) !important;
         border-radius: 999px !important;
-        padding: 1.5px 6px !important;
-        font-size: 0.56rem !important;
+        padding: 1px 5px !important;
+        font-size: 0.52rem !important;
         font-weight: 800 !important;
-        line-height: 1.25 !important;
+        line-height: 1.2 !important;
         white-space: nowrap !important;
-        max-width: calc(100% - 38px) !important;
+        max-width: calc(100% - 28px) !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
     }}
@@ -406,8 +559,8 @@ st.markdown(f"""
         position: absolute !important;
         right: 3px !important;
         bottom: 3px !important;
-        width: 44px !important;
-        height: 44px !important;
+        width: 32px !important;
+        height: 32px !important;
         pointer-events: none !important;
         z-index: 1 !important;
         filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.16)) !important;
@@ -543,6 +696,48 @@ st.markdown(f"""
         border: 1px solid #fcd34d;
         margin-right: 5px;
     }}
+    .mastered-badge {{
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.72rem;
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+        margin-right: 5px;
+    }}
+    .yt-tts-btn {{
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        margin-right: 6px;
+        transition: all 0.15s ease;
+    }}
+    .yt-tts-btn.speaking {{
+        background: #fef3c7;
+        border-color: #f59e0b;
+        color: #92400e;
+    }}
+    .card-headline-link {{
+        color: #0f172a !important;
+        text-decoration: none !important;
+        border-bottom: 2px solid #93c5fd;
+    }}
+    .card-summary-txt {{
+        font-size: 0.93rem;
+        color: #334155;
+        line-height: 1.55;
+        margin-bottom: 10px;
+    }}
     .rel-time {{ font-size: 0.75rem; font-weight: 600; color: #64748b; }}
     .trap-box {{
         background: #fffbeb;
@@ -600,11 +795,27 @@ st.markdown(f"""
         margin-bottom: 14px;
     }}
 
-    /* Tablet & Mobile Responsive Rules (Balanced 2-Col Zepto Bento Grid + Full-Fit Photos + Compact Header Row) */
+    /* Tablet & Mobile Responsive Rules (Sticky Single-Row Scrollable Tab Strip + Full-Fit Photos + Compact Header Row) */
     @media (max-width: 1080px) {{
         {_NAV_ROW_SEL} {{
-            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-            gap: 8px !important;
+            display: flex !important;
+            flex-wrap: nowrap !important;
+            overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch !important;
+            scroll-snap-type: x proximity !important;
+            scrollbar-width: none !important;
+            gap: 7px !important;
+            padding: 4px 2px 7px 2px !important;
+        }}
+        {_NAV_ROW_SEL}::-webkit-scrollbar {{
+            display: none !important;
+        }}
+        {_NAV_COL_SEL} {{
+            flex: 0 0 116px !important;
+            width: 116px !important;
+            min-width: 116px !important;
+            max-width: 116px !important;
+            scroll-snap-align: start !important;
         }}
     }}
     @media (max-width: 768px) {{
@@ -644,25 +855,27 @@ st.markdown(f"""
             overflow: visible !important;
             text-overflow: clip !important;
         }}
-        {_NAV_ROW_SEL} {{
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            gap: 7px !important;
+        {_NAV_COL_SEL} {{
+            flex: 0 0 108px !important;
+            width: 108px !important;
+            min-width: 108px !important;
+            max-width: 108px !important;
         }}
         {_NAV_BTN_SEL} {{
-            min-height: 78px !important;
-            padding: 8px 9px 7px 9px !important;
+            min-height: 62px !important;
+            padding: 7px 8px 6px 8px !important;
         }}
         {_NAV_BTN_P_SEL} {{
-            font-size: 0.76rem !important;
+            font-size: 0.72rem !important;
         }}
         {_NAV_BTN_BEFORE_SEL} {{
-            font-size: 0.54rem !important;
-            padding: 1.5px 5px !important;
-            max-width: calc(100% - 36px) !important;
+            font-size: 0.50rem !important;
+            padding: 1px 4px !important;
+            max-width: calc(100% - 28px) !important;
         }}
         {_NAV_BTN_AFTER_SEL} {{
-            width: 42px !important;
-            height: 42px !important;
+            width: 30px !important;
+            height: 30px !important;
             right: 3px !important;
             bottom: 3px !important;
         }}
@@ -726,8 +939,68 @@ st.markdown(f"""
 </style>
 """, unsafe_allow_html=True)
 
+if dark_mode:
+    st.markdown(f"""
+    <style id="yt-dark-theme-css">
+        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], section.main {{
+            background: #0b1220 !important;
+            color: #f1f5f9 !important;
+        }}
+        [data-testid="stSidebar"] {{
+            background: #111827 !important;
+            color: #e2e8f0 !important;
+        }}
+        {_HDR_ROW_SEL}, .tab-hero-strip, .quota-wrap, .static-card, .species-card, .atlas-card, .story-slide-card {{
+            background: #111827 !important;
+            border-color: #334155 !important;
+            color: #e2e8f0 !important;
+        }}
+        .yt-title-sm, .tab-hero-title, .quota-top, .card-headline-link, .static-card h4, .species-card h4, .atlas-card h4, .atlas-card h3, .story-slide-card h3 {{
+            color: #f8fafc !important;
+        }}
+        .tab-hero-sub, .card-summary-txt, .rel-time, .static-card div, .static-card p, .species-card p, .atlas-card p, .story-slide-card p, .stCaption, [data-testid="stCaptionContainer"] {{
+            color: #cbd5e1 !important;
+        }}
+        .trap-box {{
+            background: #2b2109 !important;
+            color: #fef3c7 !important;
+        }}
+        .fodder-box {{
+            background: #0b291e !important;
+            color: #d1fae5 !important;
+        }}
+        .inline-mcq-card {{
+            background: #172554 !important;
+            border-color: #1d4ed8 !important;
+            color: #e2e8f0 !important;
+        }}
+        .inline-mcq-card div {{
+            color: #f1f5f9 !important;
+        }}
+        .caught-up-card {{
+            background: linear-gradient(135deg, #064e3b 0%, #1e3a8a 100%) !important;
+            border-color: #10b981 !important;
+        }}
+        .caught-up-card h3, .caught-up-card p {{
+            color: #f8fafc !important;
+        }}
+        .yt-tts-btn {{
+            background: #1e293b !important;
+            border-color: #475569 !important;
+            color: #f8fafc !important;
+        }}
+        {_NAV_BTN_P_SEL} {{
+            color: #0f172a !important;
+        }}
+        hr {{
+            border-top-color: #334155 !important;
+        }}
+    </style>
+    """, unsafe_allow_html=True)
+
 
 # Twice-Daily Background Worker (08:00 AM & 08:00 PM IST)
+@st.cache_resource
 def start_cloud_background_monitor():
     def monitor_loop():
         time.sleep(5)
@@ -739,10 +1012,9 @@ def start_cloud_background_monitor():
         except Exception as ex:
             print(f"[Cloud Monitor] Notice: {ex}")
 
-    if not hasattr(st, "_pib_cloud_monitor_started"):
-        st._pib_cloud_monitor_started = True
-        worker = threading.Thread(target=monitor_loop, daemon=True, name="PIBCloudWorker")
-        worker.start()
+    worker = threading.Thread(target=monitor_loop, daemon=True, name="PIBCloudWorker")
+    worker.start()
+    return True
 
 
 start_cloud_background_monitor()
@@ -772,13 +1044,27 @@ if "open_full_news" not in st.session_state:
     st.session_state["open_full_news"] = set()
 if "open_recall_answers" not in st.session_state:
     st.session_state["open_recall_answers"] = set()
+if "_scroll_top_nonce" not in st.session_state:
+    st.session_state["_scroll_top_nonce"] = 0
 
 active_tab = st.session_state["active_nav_tab"]
-st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
-_embed_html(thematic_assets.get_click_feedback_bridge_html(active_tab), height=1, hidden=True)
+if not focus_mode:
+    st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
+_embed_html(thematic_assets.get_pwa_head_bridge_html(), height=1, hidden=True)
+if not focus_mode:
+    _embed_html(thematic_assets.get_click_feedback_bridge_html(active_tab), height=1, hidden=True)
+_embed_html(
+    thematic_assets.get_sticky_nav_and_scroll_bridge_html(
+        active_tab,
+        st.session_state["_scroll_top_nonce"],
+        dark_mode=dark_mode,
+    ),
+    height=1,
+    hidden=True,
+)
 
-# Responsive Full-Screen / Mobile-Ratio Launch Video Overlay (plays once per page load / F5 / replay)
-if not st.session_state.get("_intro_dispatched"):
+# Responsive Full-Screen / Mobile-Ratio Launch Video Overlay (skipped automatically in Focus Mode)
+if not focus_mode and not st.session_state.get("_intro_dispatched"):
     st.session_state["_intro_dispatched"] = True
     _embed_html(
         thematic_assets.get_launch_intro_overlay_html(st.session_state.get("_intro_replay_nonce", "")),
@@ -812,40 +1098,52 @@ with hdr_vault:
         st.session_state["shorts_mode"] = False
         st.session_state["active_nav_tab"] = "🔖 GS Vault"
         st.session_state["active_tab"] = "🔖 GS Vault"
+        st.session_state["_scroll_top_nonce"] += 1
         st.rerun()
 with hdr_ops:
     if st.button("🛡️ Ops", key="hdr_ops_btn", type="primary" if active_tab == "🛡️ Overhead Flow Path" else "secondary", width="stretch"):
         st.session_state["shorts_mode"] = False
         st.session_state["active_nav_tab"] = "🛡️ Overhead Flow Path"
         st.session_state["active_tab"] = "🛡️ Overhead Flow Path"
+        st.session_state["_scroll_top_nonce"] += 1
         st.rerun()
 with hdr_shorts:
     if st.button("✖ Exit Shorts" if st.session_state["shorts_mode"] else "🎬 Shorts", key="hdr_shorts_btn", type="primary" if st.session_state["shorts_mode"] else "secondary", width="stretch"):
         st.session_state["shorts_mode"] = not st.session_state["shorts_mode"]
+        st.session_state["_scroll_top_nonce"] += 1
         st.rerun()
 with hdr_yt:
     st.markdown(f'<a href="{portal_content.CHANNEL_URL}" target="_blank" class="yt-cta-inline">▶ YouTube</a>', unsafe_allow_html=True)
 
 # =========================================================================
-# 2. HIDDEN COLLAPSED SIDEBAR (Advanced Filters & Manual Sync)
+# 2. HIDDEN COLLAPSED SIDEBAR (Profile, Replay & Admin Sync)
 # =========================================================================
 st.sidebar.markdown(f"### 🦅 {portal_content.CHANNEL_NAME}")
 st.sidebar.caption(f"{portal_content.CHANNEL_HANDLE} • Advanced Wire Controls")
 
+prof_input = st.sidebar.text_input(
+    "👤 Study Profile (Vault, Quiz & Streak)",
+    value=active_profile,
+    help="Use a personal handle (e.g., your name) to keep your own GS Vault, quiz score, preferences & streak separate.",
+    key="sidebar_profile_input",
+)
+prof_clean = database._norm_profile(prof_input)
+if prof_clean != active_profile:
+    st.session_state["study_profile"] = prof_clean
+    st.session_state["_prefs_profile"] = None
+    try:
+        st.query_params["profile"] = prof_clean
+    except Exception:
+        pass
+    st.rerun()
+
 if st.sidebar.button("🎬 Replay Launch Intro", width="stretch"):
     st.session_state["_intro_replay_nonce"] = f"r_{int(time.time() * 1000)}"
     st.session_state["_intro_dispatched"] = False
+    if focus_mode:
+        st.session_state["focus_mode"] = False
+        database.set_profile_pref("focus_mode", "0", active_profile)
     st.rerun()
-
-if st.sidebar.button("🔄 Fetch Latest News Now", width="stretch"):
-    with st.spinner("Scanning PIB, PM India, The Hindu, Express & Karnataka..."):
-        try:
-            import main
-            res = main.run_pipeline(force=True)
-            st.sidebar.success(f"Synced cleanly! New unique dispatches: {res.get('processed', 0)}")
-            st.rerun()
-        except Exception as e:
-            st.sidebar.warning(f"Fetch notice: {e}")
 
 source_options = [
     "All Sources",
@@ -857,28 +1155,54 @@ source_options = [
     "Indian Express",
     "The Hindu Editorial"
 ]
-source_choice = st.sidebar.selectbox("📡 Source", source_options, key="filter_source")
-active_source_query = None if source_choice == "All Sources" else source_choice
-
 today = datetime.now()
 recent_dates = [(today - timedelta(days=i)).strftime("%d %b %Y") for i in range(5)]
 date_options = ["All Dates"] + recent_dates + ["Monthly Address"]
-date_choice = st.sidebar.selectbox("📅 Date", date_options, key="filter_date")
-active_date_query = None if date_choice == "All Dates" else date_choice
 
-search_term = st.sidebar.text_input("🔍 Keyword / Scheme", placeholder="e.g. Delimitation, RAPP, KKRDB...", key="filter_search")
-
-if st.sidebar.button("🧹 Reset Filters", width="stretch"):
+def _reset_all_filters():
+    """Resets inline feed search and filter widgets safely via on_click before widget creation."""
     st.session_state["filter_source"] = "All Sources"
     st.session_state["filter_date"] = "All Dates"
     st.session_state["filter_search"] = ""
-    st.rerun()
+    st.session_state["filter_sort"] = "Newest Published"
 
-if st.sidebar.button("🧼 Clean DB Duplicates", width="stretch"):
-    removed = database.deduplicate_all()
-    st.sidebar.info(f"Removed {removed} duplicate row(s).")
-    if removed > 0:
-        st.rerun()
+
+# Initialize filter defaults safely before Shorts / inline bar renders
+st.session_state.setdefault("filter_source", "All Sources")
+st.session_state.setdefault("filter_date", "All Dates")
+st.session_state.setdefault("filter_search", "")
+st.session_state.setdefault("filter_sort", "Newest Published")
+search_term = st.session_state.get("filter_search", "")
+active_source_query = None if st.session_state.get("filter_source") == "All Sources" else st.session_state.get("filter_source")
+active_date_query = None if st.session_state.get("filter_date") == "All Dates" else st.session_state.get("filter_date")
+active_sort_by = "ingested" if st.session_state.get("filter_sort") == "Recently Synced" else "published"
+
+st.sidebar.button("🧹 Reset All Filters", key="sidebar_reset_filters", on_click=_reset_all_filters, width="stretch")
+
+st.sidebar.markdown("---")
+if config.ADMIN_PIN:
+    st.sidebar.text_input("🔐 Admin PIN (for Sync / Ops)", type="password", key="admin_pin_input")
+
+if _is_admin_unlocked():
+    if st.sidebar.button("🔄 Fetch Latest News Now", width="stretch"):
+        with st.spinner("Scanning PIB, PM India, The Hindu, Express & Karnataka..."):
+            try:
+                import main
+                res = main.run_pipeline(force=True)
+                st.cache_data.clear()
+                st.sidebar.success(f"Synced cleanly! New unique dispatches: {res.get('processed', 0)}")
+                st.rerun()
+            except Exception as e:
+                st.sidebar.warning(f"Fetch notice: {e}")
+
+    if st.sidebar.button("🧼 Clean DB Duplicates", width="stretch"):
+        removed = database.deduplicate_all()
+        st.cache_data.clear()
+        st.sidebar.info(f"Removed {removed} duplicate row(s).")
+        if removed > 0:
+            st.rerun()
+else:
+    st.sidebar.caption("🔒 Enter Admin PIN above to trigger live scraping or DB cleanup.")
 
 st.sidebar.markdown("---")
 st.sidebar.caption("⏱️ Auto-Extract: 08:00 AM & 08:00 PM IST")
@@ -917,7 +1241,7 @@ def _render_shorts_explainer_studio():
     slides_payload = []
     if deck_choice == "Wildlife & Forest HD":
         for sp in portal_content.SPECIES_IN_NEWS:
-            hd = _resolve_browser_img_src(media_verifier.fetch_wikipedia_hd_original(sp.get("wiki_title", sp["name"]), sp["image_url"]))
+            hd = _resolve_browser_img_src(_cached_wiki_hd(sp.get("wiki_title", sp["name"]), sp["image_url"]))
             slides_payload.append({
                 "badge": f"IUCN: {sp['iucn_status']} · {sp['wpa_schedule']}",
                 "pyq": sp.get("pyq_tag", "UPSC Wildlife Focus"),
@@ -929,7 +1253,7 @@ def _render_shorts_explainer_studio():
             })
     elif deck_choice == "India Ramsar Wetlands":
         for rs in geography_atlas.INDIA_RAMSAR_SITES:
-            hd = _resolve_browser_img_src(media_verifier.fetch_wikipedia_hd_original(rs["animal_wiki"]))
+            hd = _resolve_browser_img_src(_cached_wiki_hd(rs["animal_wiki"]))
             slides_payload.append({
                 "badge": f"RAMSAR · {rs['state']} · IUCN: {rs['iucn']}",
                 "pyq": rs.get("pyq_tag", "UPSC Ramsar Focus"),
@@ -940,7 +1264,7 @@ def _render_shorts_explainer_studio():
                 "img": hd,
             })
     else:
-        for art in database.get_recent_articles(limit=12):
+        for art in _cached_recent_articles(limit=12, sort_by=active_sort_by):
             hd = _resolve_browser_img_src(art.get("image_url") or "")
             slides_payload.append({
                 "badge": f"{art.get('gs_paper', 'GS-2')} · {_clean_source_short(art.get('source_name', 'PIB'))}",
@@ -1207,7 +1531,57 @@ for idx, (tab_key, _, label, *_rest) in enumerate(CORE_TABS):
         if st.button(label, key=f"nav_tab_{idx}", type="primary" if is_active else "secondary", width="stretch"):
             st.session_state["active_nav_tab"] = tab_key
             st.session_state["active_tab"] = tab_key
+            st.session_state["_scroll_top_nonce"] += 1
             st.rerun()
+
+# Inline Search, Filters & View Controls (Discoverable on both Mobile & Desktop)
+_bar_s, _bar_p, _bar_t = st.columns([2.6, 1.15, 0.75])
+with _bar_s:
+    st.text_input(
+        "Search dispatches",
+        placeholder="🔍 Search news, schemes, acts, Prelims traps...",
+        key="filter_search",
+        label_visibility="collapsed",
+    )
+with _bar_p:
+    with st.popover("🎛️ Filters & View", width="stretch"):
+        st.selectbox("📡 Source", source_options, key="filter_source")
+        st.selectbox("📅 Date", date_options, key="filter_date")
+        st.selectbox("🗂️ Sort Order", ["Newest Published", "Recently Synced"], key="filter_sort")
+        st.markdown("---")
+        dark_pick = st.toggle("🌙 Dark Night Study Theme", key="ui_dark_toggle")
+        if dark_pick != dark_mode:
+            st.session_state["dark_mode"] = dark_pick
+            database.set_profile_pref("dark_mode", "1" if dark_pick else "0", active_profile)
+            st.rerun()
+        compact_pick = st.toggle("📄 Compact Text-First Mode", key="ui_compact_toggle")
+        if compact_pick != compact_mode:
+            st.session_state["compact_mode"] = compact_pick
+            database.set_profile_pref("compact_mode", "1" if compact_pick else "0", active_profile)
+            st.rerun()
+        unmast_pick = st.toggle("🎯 Unmastered Cards Only", key="ui_unmast_toggle")
+        if unmast_pick != unmastered_only:
+            st.session_state["unmastered_only"] = unmast_pick
+            database.set_profile_pref("unmastered_only", "1" if unmast_pick else "0", active_profile)
+            st.rerun()
+        focus_pick = st.toggle("⚡ Focus Mode (Skip Intro & FX)", key="ui_focus_toggle")
+        if focus_pick != focus_mode:
+            st.session_state["focus_mode"] = focus_pick
+            database.set_profile_pref("focus_mode", "1" if focus_pick else "0", active_profile)
+            st.rerun()
+        st.button("🧹 Reset Filters", key="inline_reset_filters", on_click=_reset_all_filters, width="stretch")
+with _bar_t:
+    if st.button("☀️ Light" if dark_mode else "🌙 Night", key="quick_theme_btn", width="stretch"):
+        next_dark = not dark_mode
+        st.session_state["dark_mode"] = next_dark
+        st.session_state["_pending_dark_toggle"] = next_dark
+        database.set_profile_pref("dark_mode", "1" if next_dark else "0", active_profile)
+        st.rerun()
+
+search_term = st.session_state.get("filter_search", "")
+active_source_query = None if st.session_state.get("filter_source", "All Sources") == "All Sources" else st.session_state.get("filter_source")
+active_date_query = None if st.session_state.get("filter_date", "All Dates") == "All Dates" else st.session_state.get("filter_date")
+active_sort_by = "ingested" if st.session_state.get("filter_sort") == "Recently Synced" else "published"
 
 
 # =========================================================================
@@ -1263,13 +1637,17 @@ def _render_popup_mcq_block(mcq_obj: dict, unique_key: str, context_title: str =
         <div style="font-weight:700;color:#0f172a;margin-top:5px;white-space:pre-line;font-size:0.9rem;">{html.escape(mcq_obj['q'])}</div>
     </div>
     """, unsafe_allow_html=True)
-    pick = st.radio("Select option:", mcq_obj["options"], key=f"pmcq_rad_{unique_key}", index=None, label_visibility="collapsed")
+    sub = st.session_state["mcq_answers"].get(f"popup_{unique_key}")
+    pre_idx = mcq_obj["options"].index(sub) if sub in mcq_obj["options"] else None
+    pick = st.radio("Select option:", mcq_obj["options"], key=f"pmcq_rad_{unique_key}", index=pre_idx, label_visibility="collapsed")
     if st.button("✅ Check Answer", key=f"pmcq_chk_{unique_key}"):
         if pick is None:
             st.warning("Pick an option first.")
         else:
             st.session_state["mcq_answers"][f"popup_{unique_key}"] = pick
-            database.record_mastered_item(f"pmcq_{unique_key}")
+            is_ok = pick == mcq_obj["options"][mcq_obj["ans"]]
+            database.save_quiz_attempt(f"popup_{unique_key}", pick, is_ok, profile_id=active_profile)
+            database.record_mastered_item(f"pmcq_{unique_key}", profile_id=active_profile)
             st.rerun()
     sub = st.session_state["mcq_answers"].get(f"popup_{unique_key}")
     if sub is not None:
@@ -1319,11 +1697,13 @@ def _render_inline_mcq(mcq: dict, slot_key: str):
         <div style="font-weight: 700; color: #0f172a; margin-top: 6px; white-space: pre-line; font-size: 0.94rem;">{q_safe}</div>
     </div>
     """, unsafe_allow_html=True)
+    submitted = st.session_state["mcq_answers"].get(slot_key)
+    pre_idx = mcq["options"].index(submitted) if submitted in mcq["options"] else None
     choice = st.radio(
         "Pick the accurate statement code:",
         mcq["options"],
         key=f"inline_radio_{slot_key}",
-        index=None,
+        index=pre_idx,
         label_visibility="collapsed"
     )
     if st.button("✅ Check Statement Answer", key=f"check_mcq_{slot_key}"):
@@ -1331,7 +1711,9 @@ def _render_inline_mcq(mcq: dict, slot_key: str):
             st.warning("Select one option above first.")
         else:
             st.session_state["mcq_answers"][slot_key] = choice
-            database.record_mastered_item(f"mcq_{slot_key}")
+            is_ok = choice == mcq["options"][mcq["correct_index"]]
+            database.save_quiz_attempt(slot_key, choice, is_ok, profile_id=active_profile)
+            database.record_mastered_item(f"mcq_{slot_key}", profile_id=active_profile)
             st.rerun()
 
     submitted = st.session_state["mcq_answers"].get(slot_key)
@@ -1381,18 +1763,30 @@ def _render_five_slide_briefing(slides: list, heading: str, state_key: str):
 
 
 def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap: int = 12):
+    _render_hd_lightbox("feed_hd_modal")
     unique_articles = _dedupe_display_articles(article_list or [])
+    if unmastered_only and active_tab != "🔖 GS Vault":
+        unique_articles = [a for a in unique_articles if (a.get("pib_id") or "") not in mastered_ids]
+        if not unique_articles:
+            st.success("🎉 You've mastered all matching dispatches for today! Turn off **Unmastered Cards Only** in **🎛️ Filters & View** to revisit reviewed items.")
+            return
     if not unique_articles:
-        st.info("No articles match this filter right now. Tap **All Feed** or open the top-left menu to sync.")
+        st.info("No articles match this filter right now. Tap **All Feed** or open **🎛️ Filters & View** to adjust filters.")
         return
 
-    show_archive = st.session_state.get("show_full_archive", False)
-    visible_articles = unique_articles if show_archive else unique_articles[:batch_cap]
-    fresh_mcqs = database.get_latest_daily_mcqs(limit=12)
+    cap_key = f"feed_cap_{active_tab}"
+    cur_cap = int(st.session_state.get(cap_key, batch_cap))
+    visible_articles = unique_articles[:cur_cap]
+    fresh_mcqs = _cached_latest_mcqs(limit=12)
     mcqs = fresh_mcqs + portal_content.INLINE_PRELIMS_MCQS
+    mcq_seen_counts = {}
+    seen_render_pids = set()
 
     for idx, art in enumerate(visible_articles, 1):
         pid = art.get("pib_id") or f"art_{idx}"
+        if pid in seen_render_pids:
+            pid = f"{pid}_{idx}"
+        seen_render_pids.add(pid)
         gs_tag = art.get("gs_paper") or "GS-2"
         if gs_tag.strip().lower() == "none":
             gs_tag = "GS-2"
@@ -1439,13 +1833,28 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
         else:
             safe_link = f"https://www.google.com/search?q={urllib.parse.quote(title)}"
 
+        is_mastered = pid in mastered_ids
+        mastered_html = '<span class="mastered-badge">✓ Mastered</span>' if is_mastered else ""
+        tts_text = html.escape(f"{title}. {summary}", quote=True)
+
         with st.container():
-            col_img, col_body = st.columns([1.0, 3.1])
-            with col_img:
-                try:
-                    st.image(img_url, width="stretch")
-                except Exception:
-                    st.image(media_verifier.ensure_https_image(""), width="stretch")
+            if compact_mode:
+                col_img = None
+                col_body = st.container()
+            else:
+                col_img, col_body = st.columns([1.0, 3.1])
+                with col_img:
+                    try:
+                        st.image(img_url, width="stretch")
+                    except Exception:
+                        st.image(media_verifier.ensure_https_image(""), width="stretch")
+                    if st.button("🔍 Zoom", key=f"zoom_feed_{active_tab}_{pid}", width="stretch"):
+                        st.session_state["feed_hd_modal"] = {
+                            "url": _resolve_browser_img_src(img_url),
+                            "title": title,
+                            "caption": f"{gs_tag} · {source_short} · {rel_time}",
+                        }
+                        st.rerun()
 
             with col_body:
                 st.markdown(f"""
@@ -1453,54 +1862,57 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                     <div>
                         <span class="gs-badge">{gs_tag}</span>
                         <span class="src-badge">{source_short}</span>
+                        {mastered_html}
                     </div>
-                    <span class="rel-time">⏱ {rel_time}</span>
+                    <div style="display:inline-flex;align-items:center;">
+                        <button type="button" class="yt-tts-btn" data-tts="{tts_text}">🔊 Listen</button>
+                        <span class="rel-time">⏱ {rel_time}</span>
+                    </div>
                 </div>
                 """, unsafe_allow_html=True)
 
                 st.markdown(
                     f'<h4 style="margin:2px 0 6px 0;line-height:1.3;">'
-                    f'<a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" '
-                    f'style="color:#0f172a;text-decoration:none;border-bottom:2px solid #93c5fd;">'
+                    f'<a href="{html.escape(safe_link)}" target="_blank" rel="noopener noreferrer" class="card-headline-link">'
                     f'{html.escape(title)} <span style="font-size:0.82em;color:#2563eb;">↗</span></a></h4>',
                     unsafe_allow_html=True,
                 )
-                st.markdown(f"<p style='font-size:0.93rem; color:#334155; line-height:1.55; margin-bottom:10px;'>{html.escape(summary)}</p>", unsafe_allow_html=True)
+                st.markdown(f"<p class='card-summary-txt'>{html.escape(summary)}</p>", unsafe_allow_html=True)
 
                 is_saved = pid in vault_ids
                 b1, b2, b3 = st.columns(3)
                 with b1:
-                    if st.button("⚡ Prelims Trap", key=f"pt_{pid}_{idx}", width="stretch"):
+                    if st.button("⚡ Prelims Trap", key=f"pt_{active_tab}_{pid}", width="stretch"):
                         if pid in st.session_state["open_traps"]:
                             st.session_state["open_traps"].remove(pid)
                         else:
                             st.session_state["open_traps"].add(pid)
-                        database.record_mastered_item(pid)
+                        database.record_mastered_item(pid, profile_id=active_profile)
                         st.rerun()
                 with b2:
-                    if st.button("✍️ Mains Fodder", key=f"mf_{pid}_{idx}", width="stretch"):
+                    if st.button("✍️ Mains Fodder", key=f"mf_{active_tab}_{pid}", width="stretch"):
                         if pid in st.session_state["open_fodder"]:
                             st.session_state["open_fodder"].remove(pid)
                         else:
                             st.session_state["open_fodder"].add(pid)
-                        database.record_mastered_item(pid)
+                        database.record_mastered_item(pid, profile_id=active_profile)
                         st.rerun()
                 with b3:
                     is_full_open = pid in st.session_state["open_full_news"]
-                    if st.button("📖 Hide Full News" if is_full_open else "📰 Full News", key=f"fn_{pid}_{idx}", width="stretch"):
+                    if st.button("📖 Hide Full News" if is_full_open else "📰 Full News", key=f"fn_{active_tab}_{pid}", width="stretch"):
                         if is_full_open:
                             st.session_state["open_full_news"].remove(pid)
                         else:
                             st.session_state["open_full_news"].add(pid)
-                        database.record_mastered_item(pid)
+                        database.record_mastered_item(pid, profile_id=active_profile)
                         st.rerun()
 
                 b4, b5 = st.columns(2)
                 with b4:
                     sv_label = "✅ Saved in Vault" if is_saved else "🔖 Save to GS Vault"
-                    if st.button(sv_label, key=f"sv_{pid}_{idx}", type="primary" if is_saved else "secondary", width="stretch"):
-                        database.toggle_vault_item(pid)
-                        database.record_mastered_item(pid)
+                    if st.button(sv_label, key=f"sv_{active_tab}_{pid}", type="primary" if is_saved else "secondary", width="stretch"):
+                        database.toggle_vault_item(pid, profile_id=active_profile)
+                        database.record_mastered_item(pid, profile_id=active_profile)
                         st.rerun()
                 with b5:
                     st.link_button("🔗 Read Original News ↗", safe_link, width="stretch")
@@ -1540,7 +1952,11 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
 
         if show_inline_mcqs and idx % 3 == 0 and mcqs:
             mcq_item = mcqs[((idx // 3) - 1) % len(mcqs)]
-            _render_inline_mcq(mcq_item, f"{active_tab}_{idx}_{mcq_item['id']}")
+            m_id = mcq_item["id"]
+            occ = mcq_seen_counts.get(m_id, 0)
+            mcq_seen_counts[m_id] = occ + 1
+            slot_suffix = f"{m_id}" if occ == 0 else f"{m_id}_{occ}"
+            _render_inline_mcq(mcq_item, f"{active_tab}_{slot_suffix}")
 
     ist_hour = (datetime.utcnow() + timedelta(hours=5, minutes=30)).hour
     batch_name = "8:00 PM Evening Batch" if (ist_hour >= 20 or ist_hour < 8) else "8:00 AM Morning Batch"
@@ -1554,10 +1970,22 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
     </div>
     """, unsafe_allow_html=True)
 
-    if len(unique_articles) > batch_cap:
-        if st.button("📚 Show Full Archive Dispatches" if not show_archive else "🔽 Focus Back on Top 12 Quota", width="stretch"):
-            st.session_state["show_full_archive"] = not show_archive
-            st.rerun()
+    rem_count = max(0, len(unique_articles) - len(visible_articles))
+    if rem_count > 0 or cur_cap > batch_cap:
+        pg1, pg2 = st.columns(2) if (rem_count > 0 and cur_cap > batch_cap) else (st.container(), None)
+        if rem_count > 0:
+            with pg1:
+                step_sz = min(12, rem_count)
+                if st.button(f"📚 Load {step_sz} More ({rem_count} left)", key=f"load_more_{active_tab}", width="stretch"):
+                    st.session_state[cap_key] = cur_cap + 12
+                    st.rerun()
+        if cur_cap > batch_cap:
+            target_col = pg2 if pg2 is not None else pg1
+            with target_col:
+                if st.button(f"🔼 Collapse to Top {batch_cap}", key=f"collapse_{active_tab}", width="stretch"):
+                    st.session_state[cap_key] = batch_cap
+                    st.session_state["_scroll_top_nonce"] += 1
+                    st.rerun()
 
 
 # =========================================================================
@@ -1581,25 +2009,27 @@ if active_tab == "🏛️ All Updates":
     </div>
     """, unsafe_allow_html=True)
 
-    articles_all = database.get_recent_articles(
+    articles_all = _cached_recent_articles(
         limit=50,
         gs_filter=None if (quick_gs or "All") == "All" else quick_gs,
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
-        source_filter=active_source_query
+        source_filter=active_source_query,
+        sort_by=active_sort_by,
     )
     render_article_cards(articles_all, show_inline_mcqs=True, batch_cap=12)
 
 elif active_tab == "🏛️ Polity":
     _render_tab_banner("polity", "Indian Polity, Constitution & Governance (GS-2)", "Ashoka Emblem · Parliamentary Bills, Delimitation, Judiciary, Statutory Bodies & Census 2027", "#4338ca")
     sub_pol = st.pills("Polity Focus:", ["All Polity", "Polity & Governance", "Social Justice & Health"], default="All Polity")
-    articles_pol = database.get_recent_articles(
+    articles_pol = _cached_recent_articles(
         limit=40,
         gs_filter="GS-2",
         subject_filter=None if sub_pol == "All Polity" else sub_pol,
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
-        source_filter=active_source_query
+        source_filter=active_source_query,
+        sort_by=active_sort_by,
     )
     articles_pol = [a for a in articles_pol if (a.get("main_pillar") or "") != "International"]
     render_article_cards(articles_pol, show_inline_mcqs=True, batch_cap=12)
@@ -1630,7 +2060,7 @@ elif active_tab == "🚀 Sci & Tech":
         st_cols = st.columns(2)
         for i, item in enumerate(catalog_items):
             did = item["id"]
-            hd_url = media_verifier.fetch_wikipedia_hd_original(item.get("wiki_title", item["name"]), item["image_url"])
+            hd_url = _cached_wiki_hd(item.get("wiki_title", item["name"]), item["image_url"])
             if "view_of_lok_sabha_chamber" in (hd_url or "").lower():
                 hd_url = item["image_url"]
             is_saved_st = did in vault_ids
@@ -1649,7 +2079,7 @@ elif active_tab == "🚀 Sci & Tech":
 
                     da1, da2, da3 = st.columns(3)
                     with da1:
-                        if st.button("🔍 View Full HD", key=f"zoom_def_{did}_{i}", width="stretch"):
+                        if st.button("🔍 View Full HD", key=f"zoom_def_{did}", width="stretch"):
                             st.session_state["st_hd_modal"] = {
                                 "url": hd_url,
                                 "title": item["name"],
@@ -1657,7 +2087,7 @@ elif active_tab == "🚀 Sci & Tech":
                             }
                             st.rerun()
                     with da2:
-                        if st.button("✅ Saved in Vault" if is_saved_st else "🔖 + Vault", key=f"def_vlt_{did}_{i}", type="primary" if is_saved_st else "secondary", width="stretch"):
+                        if st.button("✅ Saved in Vault" if is_saved_st else "🔖 + Vault", key=f"def_vlt_{did}", type="primary" if is_saved_st else "secondary", width="stretch"):
                             database.toggle_vault_item(did, custom_card={
                                 "pib_id": did,
                                 "title": f"{item['name']} ({item['category']})",
@@ -1668,11 +2098,11 @@ elif active_tab == "🚀 Sci & Tech":
                                 "mains_pointer": item["strategic_role"],
                                 "image_url": hd_url,
                                 "link": "",
-                            })
-                            database.record_mastered_item(did)
+                            }, profile_id=active_profile)
+                            database.record_mastered_item(did, profile_id=active_profile)
                             st.rerun()
                     with da3:
-                        if st.button("⚡ Quick MCQ", key=f"def_mcq_{did}_{i}", width="stretch"):
+                        if st.button("⚡ Quick MCQ", key=f"def_mcq_{did}", width="stretch"):
                             if did in st.session_state["open_st_mcqs"]:
                                 st.session_state["open_st_mcqs"].remove(did)
                             else:
@@ -1680,19 +2110,20 @@ elif active_tab == "🚀 Sci & Tech":
                             st.rerun()
 
                     if did in st.session_state["open_st_mcqs"] and item.get("quick_mcq"):
-                        _render_popup_mcq_block(item["quick_mcq"], f"def_{did}_{i}", item["name"])
+                        _render_popup_mcq_block(item["quick_mcq"], f"def_{did}", item["name"])
 
         st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #bae6fd;'>", unsafe_allow_html=True)
 
     st.markdown("### 📰 Live GS-3 Science, Defence, Space & Economy Dispatches")
     sub_st = st.pills("GS-3 Focus:", ["All GS-3", "Science & Technology", "Defence & Security", "Economy & Infrastructure", "Environment & Agriculture"], default="All GS-3")
-    articles_st = database.get_recent_articles(
+    articles_st = _cached_recent_articles(
         limit=40,
         gs_filter="GS-3",
         subject_filter=None if sub_st == "All GS-3" else sub_st,
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
-        source_filter=active_source_query
+        source_filter=active_source_query,
+        sort_by=active_sort_by,
     )
     render_article_cards(articles_st, show_inline_mcqs=True, batch_cap=12)
 
@@ -1700,13 +2131,14 @@ elif active_tab == "🌐 International":
     _render_tab_banner("world", "World Affairs, United Nations & Global Groupings (GS-2)", "United Nations Emblem · Multilateral Summits (IORA, Quad, BRICS, UNAIDS) & Global Treaties", "#0369a1")
     sub_intl = st.pills("World Focus:", ["All International", "I. Groupings", "I. Organisations", "Mapping (Places in News)", "I. Summit"], default="All International")
     active_sub_intl = None if sub_intl == "All International" else sub_intl
-    articles_intl = database.get_recent_articles(
+    articles_intl = _cached_recent_articles(
         limit=40,
         pillar_filter="International",
         sub_topic_filter=active_sub_intl,
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
-        source_filter=active_source_query
+        source_filter=active_source_query,
+        sort_by=active_sort_by,
     )
     render_article_cards(articles_intl, show_inline_mcqs=True, batch_cap=12)
 
@@ -1714,7 +2146,10 @@ elif active_tab == "🐾 Wildlife":
     _render_tab_banner("wildlife", "Biome Forest Habitat & HD Wildlife Conservation Atlas", "Switch biomes (Himalayan, Wetlands/Ramsar, Western Ghats, Desert) · + Vault & Quick MCQ popups", "#059669")
 
     # 1. Animated Forest Habitat HTML/CSS/SVG Scene (Biome Switcher, Karnataka Layer, + Vault, Quick MCQ, Auto-Slide)
-    habitat_html = wildlife_habitat.render_animated_wildlife_habitat_html()
+    habitat_html = wildlife_habitat.render_animated_wildlife_habitat_html(
+        saved_vault_ids=vault_ids,
+        narrators_override=_cached_forest_narrators(),
+    )
     _embed_html(habitat_html, height=530)
 
     # 2. HD Lightbox Modal
@@ -1742,7 +2177,7 @@ elif active_tab == "🐾 Wildlife":
     sp_cols = st.columns(2)
     for i, sp in enumerate(filtered_species):
         sid = sp["id"]
-        hd_url = media_verifier.fetch_wikipedia_hd_original(sp.get("wiki_title", sp["name"]), sp["image_url"])
+        hd_url = _cached_wiki_hd(sp.get("wiki_title", sp["name"]), sp["image_url"])
         is_saved_sp = sid in vault_ids
         with sp_cols[i % 2]:
             with st.container():
@@ -1760,7 +2195,7 @@ elif active_tab == "🐾 Wildlife":
 
                 act1, act2, act3 = st.columns(3)
                 with act1:
-                    if st.button("🔍 View Full HD Photo", key=f"zoom_sp_{sid}_{i}", width="stretch"):
+                    if st.button("🔍 View Full HD Photo", key=f"zoom_sp_{sid}", width="stretch"):
                         st.session_state["wildlife_hd_modal"] = {
                             "url": hd_url,
                             "title": sp["name"],
@@ -1768,7 +2203,7 @@ elif active_tab == "🐾 Wildlife":
                         }
                         st.rerun()
                 with act2:
-                    if st.button("✅ Saved in Vault" if is_saved_sp else "🔖 + Vault", key=f"sp_vlt_{sid}_{i}", type="primary" if is_saved_sp else "secondary", width="stretch"):
+                    if st.button("✅ Saved in Vault" if is_saved_sp else "🔖 + Vault", key=f"sp_vlt_{sid}", type="primary" if is_saved_sp else "secondary", width="stretch"):
                         database.toggle_vault_item(sid, custom_card={
                             "pib_id": sid,
                             "title": f"{sp['name']} ({sp['iucn_status']} · {sp['wpa_schedule']})",
@@ -1779,11 +2214,11 @@ elif active_tab == "🐾 Wildlife":
                             "mains_pointer": sp["karnataka_link"],
                             "image_url": hd_url,
                             "link": ""
-                        })
-                        database.record_mastered_item(sid)
+                        }, profile_id=active_profile)
+                        database.record_mastered_item(sid, profile_id=active_profile)
                         st.rerun()
                 with act3:
-                    if st.button("⚡ Quick MCQ", key=f"sp_mcq_{sid}_{i}", width="stretch"):
+                    if st.button("⚡ Quick MCQ", key=f"sp_mcq_{sid}", width="stretch"):
                         if sid in st.session_state["open_wildlife_mcqs"]:
                             st.session_state["open_wildlife_mcqs"].remove(sid)
                         else:
@@ -1791,15 +2226,16 @@ elif active_tab == "🐾 Wildlife":
                         st.rerun()
 
                 if sid in st.session_state["open_wildlife_mcqs"] and sp.get("quick_mcq"):
-                    _render_popup_mcq_block(sp["quick_mcq"], f"sp_{sid}_{i}", sp["name"])
+                    _render_popup_mcq_block(sp["quick_mcq"], f"sp_{sid}", sp["name"])
 
     st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #6ee7b7;'>", unsafe_allow_html=True)
     st.markdown("### 📰 Live Wildlife, Conservation & Species Dispatches (GS-3)")
-    _wild_arts_raw = database.get_recent_articles(
+    _wild_arts_raw = _cached_recent_articles(
         limit=250,
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
         source_filter=active_source_query,
+        sort_by=active_sort_by,
     )
     _wild_kw = re.compile(
         r"\b(?:wildlife|tiger|tigers|elephant|elephants|leopard|cheetah|rhino|rhinoceros|dolphin|turtle|crocodile|crane|hornbill|vulture|sanctuary|national park|tiger reserve|biosphere|ramsar|wetland|zoo|zoological|vandalur|forest|poaching|biodiversity|wildlife conservation|biodiversity conservation)\b",
@@ -1833,19 +2269,24 @@ elif active_tab == "🟡 Karnataka":
                 """, unsafe_allow_html=True)
 
     st.markdown("#### 🟡 Latest Karnataka State Dispatches")
-    articles_kar = database.get_recent_articles(
+    articles_kar = _cached_recent_articles(
         limit=30,
         gs_filter="KEA",
         search_query=search_term if search_term.strip() else None,
         date_filter=active_date_query,
-        source_filter=active_source_query
+        source_filter=active_source_query,
+        sort_by=active_sort_by,
     )
     render_article_cards(articles_kar, show_inline_mcqs=True, batch_cap=12)
 
 elif active_tab == "🗺️ Maps":
-    _render_tab_banner("maps", "Google Maps Atlas · India & Karnataka East/West Rivers & Ramsar Explorer", "Clickable East vs West River Flowlines, Tributaries & Specialities · Karnataka Protected Layer · Ramsar Wildlife + MCQ", "#0d9488")
+    _render_tab_banner("maps", "Google Maps & Leaflet Atlas · India & Karnataka Rivers & Ramsar", "Clickable East vs West River Flowlines, Tributaries & Specialities · Karnataka Protected Layer · Ramsar Wildlife + MCQ", "#0d9488")
 
-    map_html = interactive_map.get_interactive_map_html()
+    cached_map_data = _cached_map_data()
+    map_html = interactive_map.get_interactive_map_html(
+        saved_vault_ids=vault_ids,
+        map_data_override=cached_map_data,
+    )
     _embed_html(map_html, height=640)
 
     _render_hd_lightbox("ramsar_hd_modal")
@@ -1922,7 +2363,7 @@ elif active_tab == "🗺️ Maps":
 
             rv_b1, rv_b2 = st.columns(2)
             with rv_b1:
-                if st.button("✅ Saved in Vault" if is_saved_rv else "🔖 + Vault", key=f"rv_vlt_{rid}_{r_idx}", type="primary" if is_saved_rv else "secondary", width="stretch"):
+                if st.button("✅ Saved in Vault" if is_saved_rv else "🔖 + Vault", key=f"rv_vlt_{rid}", type="primary" if is_saved_rv else "secondary", width="stretch"):
                     database.toggle_vault_item(rid, custom_card={
                         "pib_id": rid,
                         "title": f"{rv['name']} ({rv['region']} · {rv['flow_direction']})",
@@ -1937,11 +2378,11 @@ elif active_tab == "🗺️ Maps":
                             else ("static/images/dam_cauvery_krs.jpg" if rv["region"] == "Karnataka" else "static/images/dam_bhakra.jpg")
                         ),
                         "link": "",
-                    })
-                    database.record_mastered_item(rid)
+                    }, profile_id=active_profile)
+                    database.record_mastered_item(rid, profile_id=active_profile)
                     st.rerun()
             with rv_b2:
-                if st.button("⚡ Quick MCQ", key=f"rv_mcq_{rid}_{r_idx}", width="stretch"):
+                if st.button("⚡ Quick MCQ", key=f"rv_mcq_{rid}", width="stretch"):
                     if rid in st.session_state["open_river_mcqs"]:
                         st.session_state["open_river_mcqs"].remove(rid)
                     else:
@@ -1949,13 +2390,13 @@ elif active_tab == "🗺️ Maps":
                     st.rerun()
 
             if rid in st.session_state["open_river_mcqs"] and rv.get("quick_mcq"):
-                _render_popup_mcq_block(rv["quick_mcq"], f"riv_{rid}_{r_idx}", rv["name"])
+                _render_popup_mcq_block(rv["quick_mcq"], f"riv_{rid}", rv["name"])
 
     st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #cbd5e1;'>", unsafe_allow_html=True)
 
     st.markdown("#### 🦩 India Ramsar Wetlands & Unique Flagship Animal Explorer")
-    rs_all = [
-        dict(rs, hd_animal_image=media_verifier.fetch_wikipedia_hd_original(rs["animal_wiki"]))
+    rs_all = cached_map_data.get("ramsar_sites") or [
+        dict(rs, hd_animal_image=_cached_wiki_hd(rs["animal_wiki"]))
         for rs in geography_atlas.INDIA_RAMSAR_SITES
     ]
 
@@ -1995,8 +2436,8 @@ elif active_tab == "🗺️ Maps":
                     "mains_pointer": sel_site["animal_note"],
                     "image_url": sel_site["hd_animal_image"],
                     "link": ""
-                })
-                database.record_mastered_item(rs_uid)
+                }, profile_id=active_profile)
+                database.record_mastered_item(rs_uid, profile_id=active_profile)
                 st.rerun()
         with b_m:
             if st.button("⚡ Quick MCQ", key=f"mcq_sel_{rs_uid}", width="stretch"):
@@ -2063,7 +2504,7 @@ elif active_tab == "🗺️ Maps":
                     }
                     st.rerun()
 
-    live_geo_places = interactive_map.extract_live_places_in_news(limit=120)
+    live_geo_places = cached_map_data.get("live_news_places") or _cached_live_geo_places(limit=120)
     world_cnt = sum(1 for p in live_geo_places if p["scope"] == "World")
     nation_cnt = sum(1 for p in live_geo_places if p["scope"] == "Nation")
     kar_cnt = sum(1 for p in live_geo_places if p["scope"] == "Karnataka")
@@ -2085,11 +2526,61 @@ elif active_tab == "🗺️ Maps":
                 """, unsafe_allow_html=True)
 
 elif active_tab == "🔖 GS Vault":
-    _render_tab_banner("vault", f"Saved GS Revision Vault ({len(vault_ids)})", "Bookmarked News Cards, Wildlife Species & Ramsar Sites ready for rapid revision", "#4f46e5")
-    vault_items = database.get_vault_articles()
+    _render_tab_banner("vault", f"Saved GS Revision Vault ({len(vault_ids)}) · Profile: {active_profile}", "Bookmarked News Cards, Wildlife Species & Ramsar Sites ready for rapid revision & export", "#4f46e5")
+    vault_items = database.get_vault_articles(profile_id=active_profile)
+    if search_term.strip():
+        q_low = search_term.strip().lower()
+        vault_items = [
+            it for it in vault_items
+            if q_low in f"{it.get('title','')} {it.get('short_summary','')} {it.get('prelims_facts','')} {it.get('gs_paper','')}".lower()
+        ]
+    if active_source_query:
+        s_clean = active_source_query.split("(")[0].strip().lower()
+        vault_items = [it for it in vault_items if s_clean in (it.get("source_name") or "").lower()]
+
     if not vault_items:
-        st.info("Your GS Vault is currently empty. Tap **'🔖 Save to GS Vault'** on any card, Wildlife profile, or Ramsar wetland to build your revision deck.")
+        st.info("Your GS Vault is currently empty (or no saved items match the current filter). Tap **'🔖 Save to GS Vault'** on any card, Wildlife profile, or Ramsar wetland to build your revision deck.")
     else:
+        md_lines = [f"# You to Upsc — GS Revision Vault ({active_profile})\n"]
+        csv_buf = io.StringIO()
+        csv_writer = csv.writer(csv_buf)
+        csv_writer.writerow(["Front (Topic / Hook)", "Back (Summary + Prelims Trap + Mains Fodder)", "Tags"])
+        for it in vault_items:
+            t_it = (it.get("title") or "").strip()
+            gs_it = (it.get("gs_paper") or "GS").strip()
+            src_it = (it.get("source_name") or "").strip()
+            sum_it = (it.get("short_summary") or "").strip()
+            pre_it = (it.get("prelims_facts") or "").strip()
+            mns_it = (it.get("mains_pointer") or "").strip()
+            lnk_it = (it.get("link") or "").strip()
+            md_lines.append(f"## {t_it}\n- **Paper:** {gs_it} | **Source:** {src_it}\n\n{sum_it}\n")
+            if pre_it:
+                md_lines.append(f"**Prelims Facts:**\n{pre_it}\n")
+            if mns_it:
+                md_lines.append(f"**Mains Fodder:**\n{mns_it}\n")
+            if lnk_it:
+                md_lines.append(f"[Source Link]({lnk_it})\n")
+            md_lines.append("---\n")
+            back_txt = f"{sum_it}\n\nPrelims:\n{pre_it}\n\nMains:\n{mns_it}".strip()
+            csv_writer.writerow([f"[{gs_it}] {t_it}", back_txt, f"{gs_it};{src_it}"])
+
+        exp1, exp2 = st.columns(2)
+        with exp1:
+            st.download_button(
+                "📥 Export Vault Notes (.md)",
+                data="\n".join(md_lines).encode("utf-8"),
+                file_name=f"you_to_upsc_vault_{active_profile}.md",
+                mime="text/markdown",
+                width="stretch",
+            )
+        with exp2:
+            st.download_button(
+                "🗂️ Export Anki Flashcards (.csv)",
+                data=csv_buf.getvalue().encode("utf-8"),
+                file_name=f"you_to_upsc_anki_{active_profile}.csv",
+                mime="text/csv",
+                width="stretch",
+            )
         render_article_cards(vault_items, show_inline_mcqs=False, batch_cap=50)
 
 elif active_tab == "📚 Static Core":
@@ -2140,7 +2631,13 @@ elif active_tab == "🧠 Static Recall":
         "Reverse-map today's breaking news headlines straight to UPSC/KEA Constitutional Articles, Acts & Core Static Theory",
         "#7e22ce",
     )
-    rc_arts = database.get_recent_articles(limit=40)
+    rc_arts = _cached_recent_articles(
+        limit=40,
+        search_query=search_term if search_term.strip() else None,
+        date_filter=active_date_query,
+        source_filter=active_source_query,
+        sort_by=active_sort_by,
+    )
     recall_cards = agent.build_ca_static_recall_cards(rc_arts)
 
     rc_f1, rc_f2 = st.columns([2.5, 1.3])
@@ -2193,18 +2690,18 @@ elif active_tab == "🧠 Static Recall":
         with rb1:
             if self_test_mode:
                 rev_lbl = "🔒 Hide Static Blueprint" if is_revealed else "👁️ Reveal Static Blueprint"
-                if st.button(rev_lbl, key=f"rev_{rc_id}_{r_i}", type="primary" if not is_revealed else "secondary", width="stretch"):
+                if st.button(rev_lbl, key=f"rev_{rc_id}", type="primary" if not is_revealed else "secondary", width="stretch"):
                     if rc_id in st.session_state["open_recall_answers"]:
                         st.session_state["open_recall_answers"].remove(rc_id)
                     else:
                         st.session_state["open_recall_answers"].add(rc_id)
-                    database.record_mastered_item(rc_id)
+                    database.record_mastered_item(rc_id, profile_id=active_profile)
                     st.rerun()
             else:
                 st.caption("✅ Answer Revealed")
         with rb2:
             vlt_target = rc["pib_id"] or rc_id
-            if st.button("✅ In GS Vault" if is_saved_rc else "🔖 + Vault", key=f"rc_vlt_{rc_id}_{r_i}", width="stretch"):
+            if st.button("✅ In GS Vault" if is_saved_rc else "🔖 + Vault", key=f"rc_vlt_{rc_id}", width="stretch"):
                 database.toggle_vault_item(vlt_target, custom_card={
                     "pib_id": vlt_target,
                     "title": f"{rc['static_theme']} ({rc['news_title'][:55]})",
@@ -2214,8 +2711,8 @@ elif active_tab == "🧠 Static Recall":
                     "prelims_facts": rc["static_blueprint"],
                     "mains_pointer": " | ".join(rc["recall_prompts"]),
                     "link": rc["news_link"],
-                })
-                database.record_mastered_item(vlt_target)
+                }, profile_id=active_profile)
+                database.record_mastered_item(vlt_target, profile_id=active_profile)
                 st.rerun()
         with rb3:
             st.link_button("🔗 Read News ↗", rc["news_link"], width="stretch")
@@ -2231,13 +2728,14 @@ elif active_tab == "🧠 Static Recall":
 elif active_tab == "📝 Practice Quiz":
     _render_tab_banner("quiz", "Daily Fresh News & Statement MCQ Sprint (@youtoupsc)", "Dynamic statement-based MCQs generated from today's news + curated PYQ traps", "#16a34a")
 
-    if not database.get_latest_daily_mcqs(limit=1):
+    if not _cached_latest_mcqs(limit=1):
         try:
             agent.ensure_fresh_daily_mcqs(limit=12, use_llm=False)
+            st.cache_data.clear()
         except Exception:
             pass
 
-    qf1, qf2 = st.columns([2.4, 1.2])
+    qf1, qf2, qf3 = st.columns([2.1, 1.05, 0.85])
     with qf1:
         quiz_deck = st.pills(
             "Select Question Bank:",
@@ -2246,15 +2744,34 @@ elif active_tab == "📝 Practice Quiz":
             key="quiz_deck_pills",
         )
     with qf2:
-        if st.button("⚡ Generate Fresh News MCQs", key="gen_fresh_mcqs_btn", type="primary", width="stretch"):
-            created_now = agent.ensure_fresh_daily_mcqs(limit=10, use_llm=True)
+        if st.button("⚡ Generate Fresh MCQs", key="gen_fresh_mcqs_btn", type="primary", width="stretch"):
+            created_now = agent.ensure_fresh_daily_mcqs(limit=10, use_llm=_is_admin_unlocked())
+            st.cache_data.clear()
             if created_now > 0:
                 st.toast(f"Generated {created_now} new statement MCQs from latest dispatches!", icon="⚡")
             else:
                 st.toast("All recent dispatches already have active MCQs. Sync new feeds in Ops for more!", icon="✅")
             st.rerun()
+    with qf3:
+        if st.button("🔄 Reset Quiz", key="reset_quiz_btn", width="stretch"):
+            database.clear_quiz_attempts(profile_id=active_profile)
+            for k in list(st.session_state.get("mcq_answers", {}).keys()):
+                if k.startswith("quiz_tab_"):
+                    del st.session_state["mcq_answers"][k]
+            for rk in list(st.session_state.keys()):
+                if rk.startswith("inline_radio_quiz_tab_"):
+                    del st.session_state[rk]
+            st.toast("Quiz score reset cleanly.", icon="🔄")
+            st.rerun()
 
-    fresh_quiz_list = database.get_latest_daily_mcqs(limit=30)
+    quiz_subj = st.pills(
+        "Filter by Subject:",
+        ["All Subjects", "Polity", "Economy", "Sci & Tech", "Defence", "Environment", "Karnataka / KEA", "IR & Culture"],
+        default="All Subjects",
+        key="quiz_subject_pills",
+    )
+
+    fresh_quiz_list = _cached_latest_mcqs(limit=30)
     curated_list = portal_content.INLINE_PRELIMS_MCQS + [
         {
             "id": f"daily_{q['id']}",
@@ -2274,10 +2791,26 @@ elif active_tab == "📝 Practice Quiz":
     else:
         all_mcqs = fresh_quiz_list if fresh_quiz_list else curated_list
 
+    if quiz_subj and quiz_subj != "All Subjects":
+        _q_map = {
+            "Polity": ("polity", "governance", "constitution", "delimitation", "census", "nhrc", "gs-2", "parliament"),
+            "Economy": ("economy", "rbi", "budget", "infrastructure", "trade", "fiscal"),
+            "Sci & Tech": ("science", "technology", "atomic", "nuclear", "isro", "space", "bhashini"),
+            "Defence": ("defence", "security", "missile", "mrsam", "drdo", "navy", "army"),
+            "Environment": ("environment", "agriculture", "wildlife", "tiger", "ramsar", "climate", "forest"),
+            "Karnataka / KEA": ("karnataka", "kea", "kpsc", "kkrdb", "shakti", "mullayanagiri", "cauvery"),
+            "IR & Culture": ("international", "culture", "art", "unaids", "un ", "strait", "classical"),
+        }
+        kws = _q_map.get(quiz_subj, ())
+        all_mcqs = [
+            q for q in all_mcqs
+            if any(k in f"{q.get('tag','')} {q.get('subject_group','')} {q.get('question','')}".lower() for k in kws)
+        ]
+
     attempted_q = 0
     correct_q = 0
-    for idx_chk, q_chk in enumerate(all_mcqs, 1):
-        sk_chk = f"quiz_tab_{idx_chk}_{q_chk['id']}"
+    for q_chk in all_mcqs:
+        sk_chk = f"quiz_tab_{q_chk['id']}"
         picked = st.session_state["mcq_answers"].get(sk_chk)
         if picked is not None:
             attempted_q += 1
@@ -2298,17 +2831,16 @@ elif active_tab == "📝 Practice Quiz":
     </div>
     """, unsafe_allow_html=True)
 
-    for idx, q in enumerate(all_mcqs, 1):
-        _render_inline_mcq(q, f"quiz_tab_{idx}_{q['id']}")
+    for q in all_mcqs:
+        _render_inline_mcq(q, f"quiz_tab_{q['id']}")
 
 elif active_tab == "🛡️ Overhead Flow Path":
     _render_tab_banner("ops", "Wire Quality, Paywall Scrub & Deduplication Ops", "Zero-duplicate ingestion telemetry, GS analytics & HD media audit", "#0284c7")
-    stats = database.get_dashboard_stats()
-    conn_ov = database.get_connection()
-    c_ov = conn_ov.cursor()
-    c_ov.execute("SELECT COUNT(*), SUM(CASE WHEN telegram_sent=1 THEN 1 ELSE 0 END) FROM articles WHERE is_relevant=1")
-    ov_row = c_ov.fetchone()
-    conn_ov.close()
+    stats = _cached_dashboard_stats()
+    with database.db_session() as conn_ov:
+        ov_row = conn_ov.execute(
+            "SELECT COUNT(*), SUM(CASE WHEN telegram_sent=1 THEN 1 ELSE 0 END) FROM articles WHERE is_relevant=1"
+        ).fetchone()
 
     total_rel = ov_row[0] if ov_row else 0
     tg_sent = ov_row[1] if ov_row and ov_row[1] else 0
@@ -2321,19 +2853,24 @@ elif active_tab == "🛡️ Overhead Flow Path":
     with k3:
         st.metric("GS Vault Saved", f"{len(vault_ids)}")
 
-    run_c1, run_c2 = st.columns(2)
-    with run_c1:
-        if st.button("🚀 Run Live Online Image & Exam Filter Audit", type="primary", width="stretch"):
-            with st.spinner("Auditing headlines, paywall scrub, zero-yield filter & online images..."):
-                audit_res = media_verifier.OverheadInspector.audit_and_repair_all(force_reverify_images=True)
-                st.success(f"Audited {audit_res['total']} articles | Images: {audit_res['repaired_images']} | Titles: {audit_res['repaired_titles']}")
-                st.rerun()
-    with run_c2:
-        if st.button("🧹 Deduplicate Wire Database", width="stretch"):
-            removed = database.deduplicate_all()
-            st.success(f"Removed {removed} duplicate row(s). Database clean.")
-            if removed > 0:
-                st.rerun()
+    if not _is_admin_unlocked():
+        st.info("🔒 Mutating Ops tools are protected by `ADMIN_PIN`. Open the left sidebar and enter the Admin PIN to run live image audits or database deduplication.")
+    else:
+        run_c1, run_c2 = st.columns(2)
+        with run_c1:
+            if st.button("🚀 Run Live Online Image & Exam Filter Audit", type="primary", width="stretch"):
+                with st.spinner("Auditing headlines, paywall scrub, zero-yield filter & online images..."):
+                    audit_res = media_verifier.OverheadInspector.audit_and_repair_all(force_reverify_images=True)
+                    st.cache_data.clear()
+                    st.success(f"Audited {audit_res['total']} articles | Images: {audit_res['repaired_images']} | Titles: {audit_res['repaired_titles']}")
+                    st.rerun()
+        with run_c2:
+            if st.button("🧹 Deduplicate Wire Database", width="stretch"):
+                removed = database.deduplicate_all()
+                st.cache_data.clear()
+                st.success(f"Removed {removed} duplicate row(s). Database clean.")
+                if removed > 0:
+                    st.rerun()
 
     col_g1, col_g2 = st.columns(2)
     with col_g1:

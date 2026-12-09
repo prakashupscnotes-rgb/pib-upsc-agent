@@ -570,7 +570,7 @@ def resolve_launch_video_urls() -> tuple:
                     pass
                 break
 
-        return f"https://raw.githubusercontent.com/prakashupscnotes-rgb/pib-upsc-agent/main/{fname}"
+        return f"https://raw.githubusercontent.com/prakashupscnotes-rgb/pib-upsc-agent/main/static/videos/{fname}"
 
     return (
         _resolve_one("You_To_UPSC_no_emblem.mp4", "yt_intro_desktop"),
@@ -615,7 +615,7 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
 
     var basePath = (pw.location.pathname || "/").replace(/\\/+$/, "");
     function buildCandidates(relOrUrl, ghFname) {{
-        var rawCdn = "https://raw.githubusercontent.com/prakashupscnotes-rgb/pib-upsc-agent/main/" + ghFname;
+        var rawCdn = "https://raw.githubusercontent.com/prakashupscnotes-rgb/pib-upsc-agent/main/static/videos/" + ghFname;
         if (/^https?:\\/\\//i.test(relOrUrl)) return [relOrUrl];
         var cleanRel = String(relOrUrl || "").replace(/^\\/+/, "");
         var list = [];
@@ -996,6 +996,435 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     // Safety timeout so users are never blocked if media fails to load on slow networks
     safetyTimer = setTimeout(closeIntro, 18000);
     applyResponsiveSource(false);
+}})();
+</script>
+</body>
+</html>"""
+
+
+def _resolve_static_or_media_url(rel_static_path: str, mime: str, coord: str) -> str:
+    """Resolves a file under static/ to app/static/... when static serving is enabled, or Streamlit media URL."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    full_path = os.path.join(base_dir, "static", rel_static_path.replace("/", os.sep))
+    static_enabled = False
+    try:
+        from streamlit import config as st_config
+        static_enabled = bool(st_config.get_option("server.enableStaticServing"))
+    except Exception:
+        static_enabled = False
+    if static_enabled and os.path.exists(full_path):
+        return f"app/static/{rel_static_path.lstrip('/')}"
+    if os.path.exists(full_path):
+        try:
+            from streamlit import runtime
+            if runtime.exists():
+                u = runtime.get_instance().media_file_mgr.add(full_path, mime, coordinates=coord)
+                if u:
+                    return u
+        except Exception:
+            pass
+    return f"app/static/{rel_static_path.lstrip('/')}"
+
+
+def get_pwa_head_bridge_html() -> str:
+    """
+    Injects Apple Touch Icons, Android/Chrome Web App Manifest, and favicons into
+    window.parent.document.head so 'Add to Home Screen' uses the crisp You To UPSC logo.
+    """
+    apple_180 = _resolve_static_or_media_url("icons/apple-touch-icon.png", "image/png", "yt_pwa_apple_180")
+    apple_152 = _resolve_static_or_media_url("icons/apple-touch-icon-152.png", "image/png", "yt_pwa_apple_152")
+    icon_192 = _resolve_static_or_media_url("icons/icon-192.png", "image/png", "yt_pwa_icon_192")
+    icon_512 = _resolve_static_or_media_url("icons/icon-512.png", "image/png", "yt_pwa_icon_512")
+    icon_mask = _resolve_static_or_media_url("icons/icon-maskable-512.png", "image/png", "yt_pwa_icon_mask")
+    fav_32 = _resolve_static_or_media_url("icons/favicon-32.png", "image/png", "yt_pwa_fav_32")
+    manifest_rel = _resolve_static_or_media_url("manifest.webmanifest", "application/manifest+json", "yt_pwa_manifest")
+
+    cfg_json = json.dumps({
+        "apple180": apple_180,
+        "apple152": apple_152,
+        "icon192": icon_192,
+        "icon512": icon_512,
+        "iconMask": icon_mask,
+        "fav32": fav_32,
+        "manifest": manifest_rel,
+    })
+
+    return f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background:transparent;">
+<script>
+(function() {{
+    var cfg = {cfg_json};
+    var pw = window;
+    var pd = document;
+    try {{
+        if (window.parent && window.parent.document) {{
+            pw = window.parent;
+            pd = window.parent.document;
+        }}
+    }} catch (e) {{}}
+    var head = pd.head || pd.documentElement;
+    if (!head || pd.getElementById("yt-pwa-manifest-link")) return;
+
+    var basePath = (pw.location.pathname || "/").replace(/\\/+$/, "");
+    function absUrl(rel) {{
+        if (/^https?:\\/\\//i.test(rel)) return rel;
+        var clean = String(rel || "").replace(/^\\/+/, "");
+        return pw.location.origin + (basePath ? basePath + "/" : "/") + clean;
+    }}
+
+    // Replace Streamlit default shortcut icons so mobile bookmarks & iOS/Android pick our emblem
+    var stale = head.querySelectorAll("link[rel='icon'], link[rel='shortcut icon'], link[rel='apple-touch-icon'], link[rel='apple-touch-icon-precomposed'], link[rel='manifest']");
+    stale.forEach(function(el) {{
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+    }});
+
+    function addLink(id, rel, href, extra) {{
+        var lk = pd.createElement("link");
+        if (id) lk.id = id;
+        lk.rel = rel;
+        lk.href = href;
+        if (extra) {{
+            Object.keys(extra).forEach(function(k) {{ lk.setAttribute(k, extra[k]); }});
+        }}
+        head.appendChild(lk);
+    }}
+
+    function addMeta(name, content) {{
+        var existing = head.querySelector("meta[name='" + name + "']");
+        if (existing) {{
+            existing.setAttribute("content", content);
+            return;
+        }}
+        var m = pd.createElement("meta");
+        m.setAttribute("name", name);
+        m.setAttribute("content", content);
+        head.appendChild(m);
+    }}
+
+    addLink("yt-pwa-fav32", "icon", absUrl(cfg.fav32), {{ type: "image/png", sizes: "32x32" }});
+    addLink("yt-pwa-icon192", "icon", absUrl(cfg.icon192), {{ type: "image/png", sizes: "192x192" }});
+    addLink("yt-pwa-shortcut", "shortcut icon", absUrl(cfg.icon192), {{ type: "image/png" }});
+    addLink("yt-pwa-apple180", "apple-touch-icon", absUrl(cfg.apple180), {{ sizes: "180x180" }});
+    addLink("yt-pwa-apple152", "apple-touch-icon", absUrl(cfg.apple152), {{ sizes: "152x152" }});
+    addLink("yt-pwa-apple-pre", "apple-touch-icon-precomposed", absUrl(cfg.apple180), {{ sizes: "180x180" }});
+    addLink("yt-pwa-manifest-link", "manifest", absUrl(cfg.manifest));
+
+    addMeta("apple-mobile-web-app-capable", "yes");
+    addMeta("mobile-web-app-capable", "yes");
+    addMeta("apple-mobile-web-app-title", "You to Upsc");
+    addMeta("application-name", "You to Upsc");
+    addMeta("apple-mobile-web-app-status-bar-style", "black-translucent");
+    addMeta("theme-color", "#0f172a");
+}})();
+</script>
+</body>
+</html>"""
+
+
+def get_sticky_nav_and_scroll_bridge_html(active_tab: str, scroll_nonce: int = 0, dark_mode: bool = False) -> str:
+    """
+    Pins the top navigation tab bar cleanly during vertical scroll on desktop & mobile,
+    scrolls back to the top whenever a section/header tab is clicked, centers the active
+    tab horizontally on narrow screens, drives browser Web Speech API audio summary buttons,
+    flushes 2-way Map/Wildlife Vault bookmarks into SQLite when opening GS Vault,
+    and renders a lightweight floating Back-to-Top button.
+    """
+    safe_tab_json = json.dumps(str(active_tab or ""))
+    nav_bg = "rgba(15, 23, 42, 0.94)" if dark_mode else "rgba(248, 250, 252, 0.96)"
+    nav_border = "rgba(51, 65, 85, 0.75)" if dark_mode else "rgba(203, 213, 225, 0.7)"
+    return f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background:transparent;">
+<script>
+(function() {{
+    var activeTab = {safe_tab_json};
+    var scrollNonce = {int(scroll_nonce)};
+    var pw = window;
+    var pd = document;
+    try {{
+        if (window.parent && window.parent.document) {{
+            pw = window.parent;
+            pd = window.parent.document;
+        }}
+    }} catch (e) {{}}
+
+    var styleId = "yt-sticky-nav-style";
+    var stickyCss = `
+        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .block-container {{
+            overflow-x: clip !important;
+        }}
+        .yt-sticky-hdr, .yt-sticky-nav {{
+            position: sticky !important;
+            background: {nav_bg} !important;
+            backdrop-filter: blur(10px) !important;
+            -webkit-backdrop-filter: blur(10px) !important;
+            transition: box-shadow 0.18s ease !important;
+        }}
+        .yt-sticky-hdr {{
+            top: 2.05rem !important;
+            z-index: 995 !important;
+            padding-top: 2px !important;
+        }}
+        .yt-sticky-nav {{
+            top: var(--yt-nav-top, 2.05rem) !important;
+            z-index: 990 !important;
+            padding-top: 2px !important;
+            padding-bottom: 4px !important;
+            border-bottom: 1px solid {nav_border} !important;
+        }}
+        .yt-sticky-nav.is-scrolled {{
+            box-shadow: 0 8px 22px -12px rgba(15, 23, 42, 0.28) !important;
+        }}
+        @media (max-width: 768px) {{
+            .yt-sticky-hdr {{
+                position: static !important;
+                background: transparent !important;
+                backdrop-filter: none !important;
+            }}
+            .yt-sticky-nav {{
+                top: 2.05rem !important;
+            }}
+        }}
+        #yt-scroll-top-fab {{
+            position: fixed;
+            right: 16px;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            z-index: 998;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 9px 14px;
+            border-radius: 999px;
+            border: 1.5px solid #fbbf24;
+            background: #0f172a;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+            opacity: 0;
+            transform: translateY(12px);
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }}
+        #yt-scroll-top-fab.visible {{
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }}
+    `;
+
+    var stEl = pd.getElementById(styleId);
+    if (!stEl) {{
+        stEl = pd.createElement("style");
+        stEl.id = styleId;
+        (pd.head || pd.documentElement).appendChild(stEl);
+    }}
+    stEl.textContent = stickyCss;
+
+    function getStickyTargetFromAnchor(clsName) {{
+        var anchor = pd.querySelector("." + clsName);
+        if (!anchor) return null;
+        var wrap = anchor.closest("div[data-testid='stLayoutWrapper']") || anchor.closest("div.stElementContainer");
+        if (!wrap) return null;
+        var next = wrap.nextElementSibling;
+        if (!next) return null;
+        // Walk up if nested inside an intermediate stLayoutWrapper so sticky applies to direct child of stVerticalBlock
+        if (next.parentElement && next.parentElement.getAttribute("data-testid") !== "stVerticalBlock") {{
+            var outer = next.parentElement.closest("div[data-testid='stVerticalBlock'] > div");
+            if (outer) return outer;
+        }}
+        return next;
+    }}
+
+    function scrollAllToTop(smooth) {{
+        var targets = [
+            pd.querySelector("[data-testid='stMain']"),
+            pd.querySelector("[data-testid='stAppViewContainer']"),
+            pd.querySelector("section.main"),
+            pd.scrollingElement,
+            pd.documentElement,
+            pd.body
+        ];
+        targets.forEach(function(el) {{
+            if (!el) return;
+            try {{
+                if (typeof el.scrollTo === "function") {{
+                    el.scrollTo({{ top: 0, behavior: smooth ? "smooth" : "auto" }});
+                }} else {{
+                    el.scrollTop = 0;
+                }}
+            }} catch (e) {{
+                try {{ el.scrollTop = 0; }} catch (e2) {{}}
+            }}
+        }});
+        try {{
+            pw.scrollTo({{ top: 0, behavior: smooth ? "smooth" : "auto" }});
+        }} catch (e) {{}}
+    }}
+
+    function currentScrollY() {{
+        var y = pw.scrollY || pw.pageYOffset || 0;
+        var candidates = [
+            pd.querySelector("[data-testid='stMain']"),
+            pd.querySelector("[data-testid='stAppViewContainer']"),
+            pd.scrollingElement
+        ];
+        candidates.forEach(function(el) {{
+            if (el && el.scrollTop > y) y = el.scrollTop;
+        }});
+        return y;
+    }}
+
+    function syncStickyClassesAndOffsets() {{
+        var hdrEl = getStickyTargetFromAnchor("hdr-bar-anchor");
+        var navEl = getStickyTargetFromAnchor("nav-tabs-anchor");
+        if (hdrEl) hdrEl.classList.add("yt-sticky-hdr");
+        if (navEl) navEl.classList.add("yt-sticky-nav");
+
+        function updateNavOffset() {{
+            if (!navEl) return;
+            if (pw.innerWidth <= 768 || !hdrEl) {{
+                navEl.style.setProperty("--yt-nav-top", "2.05rem");
+            }} else {{
+                var h = Math.ceil(hdrEl.getBoundingClientRect().height || 50);
+                navEl.style.setProperty("--yt-nav-top", "calc(2.05rem + " + (h + 4) + "px)");
+            }}
+        }}
+        updateNavOffset();
+
+        if (hdrEl && !hdrEl.__ytObs && typeof pw.ResizeObserver === "function") {{
+            hdrEl.__ytObs = new pw.ResizeObserver(updateNavOffset);
+            hdrEl.__ytObs.observe(hdrEl);
+        }}
+
+        // Center active tab button horizontally on mobile/tablet scroll strip
+        if (navEl) {{
+            var activeBtn = navEl.querySelector("button[kind='primary'], button[data-testid='stBaseButton-primary']");
+            if (activeBtn && typeof activeBtn.scrollIntoView === "function") {{
+                try {{
+                    activeBtn.scrollIntoView({{ behavior: "smooth", inline: "center", block: "nearest" }});
+                }} catch (e) {{}}
+            }}
+        }}
+
+        var fab = pd.getElementById("yt-scroll-top-fab");
+        if (!fab) {{
+            fab = pd.createElement("button");
+            fab.id = "yt-scroll-top-fab";
+            fab.type = "button";
+            fab.title = "Back to Top";
+            fab.textContent = "↑ Top";
+            fab.addEventListener("click", function() {{ scrollAllToTop(true); }});
+            (pd.body || pd.documentElement).appendChild(fab);
+        }}
+
+        function onScrollCheck() {{
+            var y = currentScrollY();
+            if (navEl) navEl.classList.toggle("is-scrolled", y > 24);
+            fab.classList.toggle("visible", y > 320);
+        }}
+
+        if (!pw.__ytScrollBound) {{
+            pw.__ytScrollBound = true;
+            pw.addEventListener("scroll", onScrollCheck, {{ passive: true }});
+            pd.addEventListener("scroll", onScrollCheck, {{ passive: true, capture: true }});
+            pw.addEventListener("resize", updateNavOffset, {{ passive: true }});
+        }}
+        onScrollCheck();
+    }}
+
+    syncStickyClassesAndOffsets();
+
+    // Scroll back to top whenever a tab / header nav button was clicked (detected via nonce or active tab change)
+    var prevNonce = pw.__ytLastScrollNonce;
+    var prevTab = pw.__ytLastActiveTab;
+    pw.__ytLastScrollNonce = scrollNonce;
+    pw.__ytLastActiveTab = activeTab;
+
+    if ((prevNonce !== undefined && prevNonce !== scrollNonce) || (prevTab !== undefined && prevTab !== activeTab)) {{
+        scrollAllToTop(false);
+        setTimeout(function() {{
+            syncStickyClassesAndOffsets();
+            scrollAllToTop(true);
+        }}, 60);
+    }}
+
+    // 1. Web Speech API Audio Summary handler (.yt-tts-btn)
+    if (!pw.__ytTtsBound) {{
+        pw.__ytTtsBound = true;
+        pd.addEventListener("click", function(ev) {{
+            var btn = ev.target && ev.target.closest ? ev.target.closest(".yt-tts-btn") : null;
+            if (!btn) return;
+            ev.preventDefault();
+            if (!("speechSynthesis" in pw)) {{
+                btn.textContent = "🔇 Audio N/A";
+                return;
+            }}
+            var wasSpeaking = btn.classList.contains("speaking");
+            try {{ pw.speechSynthesis.cancel(); }} catch (e) {{}}
+            pd.querySelectorAll(".yt-tts-btn.speaking").forEach(function(other) {{
+                other.classList.remove("speaking");
+                other.textContent = "🔊 Listen";
+            }});
+            if (wasSpeaking) return;
+            var txt = btn.getAttribute("data-tts") || "";
+            if (!txt.trim()) return;
+            var utter = new pw.SpeechSynthesisUtterance(txt);
+            utter.lang = "en-IN";
+            utter.rate = 1.02;
+            btn.classList.add("speaking");
+            btn.textContent = "⏹ Stop";
+            utter.onend = function() {{
+                btn.classList.remove("speaking");
+                btn.textContent = "🔊 Listen";
+            }};
+            utter.onerror = function() {{
+                btn.classList.remove("speaking");
+                btn.textContent = "🔊 Listen";
+            }};
+            pw.speechSynthesis.speak(utter);
+        }});
+    }}
+
+    // 2. 2-Way Vault Sync listener for Map & Wildlife iframes
+    function readPendingOps() {{
+        try {{ return JSON.parse(pw.localStorage.getItem("yt_vault_pending") || "{{}}"); }} catch (e) {{ return {{}}; }}
+    }}
+    function writePendingOps(obj) {{
+        try {{ pw.localStorage.setItem("yt_vault_pending", JSON.stringify(obj || {{}})); }} catch (e) {{}}
+    }}
+
+    if (!pw.__ytVaultMsgBound) {{
+        pw.__ytVaultMsgBound = true;
+        pw.addEventListener("message", function(ev) {{
+            var d = ev && ev.data;
+            if (!d || d.type !== "yt_vault_op" || !d.id) return;
+            var ops = readPendingOps();
+            ops[d.id] = d.op === "del" ? "del" : "add";
+            writePendingOps(ops);
+        }});
+    }}
+
+    // Flush queued iframe Vault bookmarks into SQLite automatically when viewing GS Vault
+    if (activeTab === "🔖 GS Vault") {{
+        var pending = readPendingOps();
+        var keys = Object.keys(pending);
+        if (keys.length > 0) {{
+            writePendingOps({{}});
+            var pairs = keys.map(function(k) {{ return k + ":" + pending[k]; }}).join(",");
+            try {{
+                var targetUrl = new URL(pw.location.href);
+                targetUrl.searchParams.set("tab", "vault");
+                targetUrl.searchParams.set("vsync", pairs);
+                pw.location.replace(targetUrl.toString());
+            }} catch (e) {{}}
+        }}
+    }}
 }})();
 </script>
 </body>

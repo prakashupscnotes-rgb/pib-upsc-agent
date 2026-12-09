@@ -8,7 +8,7 @@ Interactive Google Maps Geographic Atlas & Live Current Affairs Locator for You 
 
 import re
 import json
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 import config
 import database
 import media_verifier
@@ -288,52 +288,32 @@ def get_map_data() -> Dict[str, Any]:
     ]
 
     dams_data = [
-        {"name": "Krishna Raja Sagara (KRS) Dam", "river": "Cauvery River", "district": "Mandya", "lat": 12.427, "lon": 76.573, "capacity": "49.45 TMC", "engineer": "Sir M. Visvesvaraya (1932)", "image": "static/images/dam_cauvery_krs.jpg", "news": "Drinking water lifeline for Bengaluru, Mysuru & Mandya monitored by CWRC."},
-        {"name": "Almatti Dam (Lal Bahadur Shastri Sagara)", "river": "Krishna River", "district": "Vijayapura", "lat": 16.331, "lon": 75.887, "capacity": "123.08 TMC", "engineer": "Upper Krishna Project", "image": "static/images/dam_almatti.jpg", "news": "Main Upper Krishna Project reservoir monitored under KWDT-II award."},
-        {"name": "Tungabhadra Dam", "river": "Tungabhadra River", "district": "Vijayanagara (Hosapete)", "lat": 15.258, "lon": 76.339, "capacity": "105.78 TMC", "engineer": "Inter-State Board (Karnataka & AP)", "image": "static/images/dam_tungabhadra.jpg", "news": "Vital irrigation project across Ballari, Raichur, Koppal & Andhra Pradesh."},
-        {"name": "Linganamakki Dam", "river": "Sharavathi River", "district": "Shivamogga (Sagara)", "lat": 14.179, "lon": 74.839, "capacity": "151.75 TMC", "engineer": "KPCL", "image": "static/images/dam_linganamakki.jpg", "news": "Largest capacity hydroelectric reservoir in Karnataka."},
-        {"name": "Supa Dam", "river": "Kali River", "district": "Uttara Kannada (Joida)", "lat": 15.275, "lon": 74.536, "capacity": "147.5 TMC", "engineer": "KPCL", "image": "static/images/dam_linganamakki.jpg", "news": "Highest concrete gravity dam in Karnataka (101 m)."},
-        {"name": "Gorur Dam (Hemavathi Reservoir)", "river": "Hemavathi River", "district": "Hassan", "lat": 12.871, "lon": 76.054, "capacity": "37.1 TMC", "engineer": "Irrigation Dept", "image": "static/images/dam_cauvery_krs.jpg", "news": "Irrigates Hassan, Tumakuru, and Mandya."}
+        {
+            "name": dm["name"],
+            "river": dm["river"],
+            "district": dm["district"],
+            "lat": dm["lat"],
+            "lon": dm["lon"],
+            "capacity": dm.get("capacity", "Major Reservoir"),
+            "engineer": dm.get("engineer", "State Water Resources"),
+            "image": _resolve_map_img(dm.get("image", "static/images/dam_cauvery_krs.jpg")),
+            "news": dm["facts"],
+        }
+        for dm in geography_atlas.KARNATAKA_RIVERS_DAMS
     ]
 
     districts_data = [
-        {"name": "Bengaluru Urban", "hq": "Bengaluru", "lat": 12.9716, "lon": 77.5946, "div": "Bengaluru", "img": "static/images/karnataka_vidhana.jpg", "news": "Vidhana Soudha ₹3.71 Lakh Cr Budget. NIMHANS Tele-MANAS & ISRO HQ."},
-        {"name": "Mysuru", "hq": "Mysuru", "lat": 12.2958, "lon": 76.6394, "div": "Mysuru", "img": "static/images/karnataka_vidhana.jpg", "news": "Heritage city on Cauvery basin; Nanjangud Rasabale GI tag."},
-        {"name": "Chikkamagaluru", "hq": "Chikkamagaluru", "lat": 13.3153, "lon": 75.7754, "div": "Mysuru", "img": "static/images/karnataka_vidhana.jpg", "news": "Mullayanagiri (1,930 m) highest peak in Karnataka; Arabica coffee belt."},
-        {"name": "Kodagu", "hq": "Madikeri", "lat": 12.4244, "lon": 75.7382, "div": "Mysuru", "img": "static/images/dam_cauvery_krs.jpg", "news": "Birthplace of River Cauvery at Talakaveri in Brahmagiri WLS."},
-        {"name": "Chamarajanagar", "hq": "Chamarajanagar", "lat": 11.9261, "lon": 76.9437, "div": "Mysuru", "img": "static/species/bengal_tiger.jpg", "news": "Bandipur Tiger Reserve & BRT Tiger Reserve wildlife corridor."},
-        {"name": "Dakshina Kannada", "hq": "Mangaluru", "lat": 12.9141, "lon": 74.8560, "div": "Mysuru", "img": "static/images/warship_naval.jpg", "news": "New Mangalore Port Authority (NMPA) & ISPRL strategic reserves."},
-        {"name": "Udupi", "hq": "Udupi", "lat": 13.3409, "lon": 74.7421, "div": "Mysuru", "img": "static/species/olive_ridley.jpg", "news": "Coast Guard Operation Olivia & St. Mary's Island columnar basalt."},
-        {"name": "Uttara Kannada", "hq": "Karwar", "lat": 14.8185, "lon": 74.1303, "div": "Belagavi", "img": "static/images/warship_naval.jpg", "news": "Project Seabird (INS Kadamba) & Kali Tiger Reserve."},
-        {"name": "Belagavi", "hq": "Belagavi", "lat": 15.8497, "lon": 74.4977, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Suvarna Vidhana Soudha winter session & Hidkal Dam."},
-        {"name": "Vijayapura", "hq": "Vijayapura", "lat": 16.8302, "lon": 75.7100, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Almatti Dam on River Krishna & Gol Gumbaz heritage."},
-        {"name": "Bagalkote", "hq": "Bagalkote", "lat": 16.1817, "lon": 75.6958, "div": "Belagavi", "img": "static/images/dam_almatti.jpg", "news": "Badami, Aihole & Pattadakal UNESCO World Heritage Sites."},
-        {"name": "Dharwad", "hq": "Dharwad", "lat": 15.4589, "lon": 75.0078, "div": "Belagavi", "img": "static/images/karnataka_vidhana.jpg", "news": "IIT Dharwad & Hubballi-Dharwad smart urban corridor."},
-        {"name": "Shivamogga", "hq": "Shivamogga", "lat": 13.9299, "lon": 75.5681, "div": "Bengaluru", "img": "static/images/dam_linganamakki.jpg", "news": "Jog Falls & Linganamakki Dam on River Sharavathi."},
-        {"name": "Kalaburagi", "hq": "Kalaburagi", "lat": 17.3297, "lon": 76.8343, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "KKRDB HQ (Article 371-J) & Gulbarga Tur Dal GI tag."},
-        {"name": "Ballari", "hq": "Ballari", "lat": 15.1394, "lon": 76.9214, "div": "Kalaburagi", "img": "static/images/microchip_semiconductor.jpg", "news": "Iron ore belt & Daroji Sloth Bear Sanctuary."},
-        {"name": "Vijayanagara", "hq": "Hosapete", "lat": 15.2689, "lon": 76.3909, "div": "Kalaburagi", "img": "static/images/dam_tungabhadra.jpg", "news": "31st district of Karnataka; UNESCO Hampi & TB Dam."},
-        {"name": "Bidar", "hq": "Bidar", "lat": 17.9104, "lon": 77.5199, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Bidriware craft GI tag & Karez underground aqueduct."},
-        {"name": "Raichur", "hq": "Raichur", "lat": 16.2076, "lon": 77.3463, "div": "Kalaburagi", "img": "static/images/supercomputer.jpg", "news": "Raichur Doab & Hutti active primary gold mine."},
-        {"name": "Koppal", "hq": "Koppal", "lat": 15.3475, "lon": 76.1558, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Kinhal toys GI tag & Koppal Toy Cluster."},
-        {"name": "Yadgir", "hq": "Yadgir", "lat": 16.7628, "lon": 77.1378, "div": "Kalaburagi", "img": "static/images/karnataka_vidhana.jpg", "news": "Gogi uranium deposits & Krishna-Bhima confluence."},
-        {"name": "Hassan", "hq": "Hassan", "lat": 13.0033, "lon": 76.1004, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "ISRO Master Control Facility & UNESCO Hoysala temples."},
-        {"name": "Mandya", "hq": "Mandya", "lat": 12.5218, "lon": 76.8951, "div": "Mysuru", "img": "static/images/dam_cauvery_krs.jpg", "news": "KRS Dam, Ranganathittu Bird Sanctuary & Census 2027 training."},
-        {"name": "Tumakuru", "hq": "Tumakuru", "lat": 13.3379, "lon": 77.1010, "div": "Bengaluru", "img": "static/images/microchip_semiconductor.jpg", "news": "Pavagada 2,050 MW Solar Park & industrial corridor."},
-        {"name": "Kolar", "hq": "Kolar", "lat": 13.1367, "lon": 78.1291, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "KGF heritage & KC Valley water recharge project."},
-        {"name": "Chikkaballapura", "hq": "Chikkaballapura", "lat": 13.4325, "lon": 77.7275, "div": "Bengaluru", "img": "static/images/karnataka_vidhana.jpg", "news": "Muddenahalli birthplace of Sir M. Visvesvaraya & Nandi Hills."},
-        {"name": "Ramanagara", "hq": "Ramanagara", "lat": 12.7209, "lon": 77.2799, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Asia's largest cocoon market & Vulture Sanctuary."},
-        {"name": "Bengaluru Rural", "hq": "Bengaluru", "lat": 13.2386, "lon": 77.6744, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Devanahalli Aerospace Park & Foxconn electronics hub."},
-        {"name": "Gadag", "hq": "Gadag", "lat": 15.4325, "lon": 75.6339, "div": "Belagavi", "img": "static/images/space_rocket.jpg", "news": "Kappatagudda wind belt & India's 1st co-op (Kanaginahal)."},
-        {"name": "Haveri", "hq": "Haveri", "lat": 14.7953, "lon": 75.4022, "div": "Belagavi", "img": "static/images/karnataka_vidhana.jpg", "news": "Byadagi Chilli GI tag & Ranebennur Blackbuck Sanctuary."},
-        {"name": "Davanagere", "hq": "Davanagere", "lat": 14.4644, "lon": 75.9218, "div": "Bengaluru", "img": "static/images/economy_trade.jpg", "news": "Manchester of Karnataka textile cluster on NH-48."},
-        {"name": "Chitradurga", "hq": "Chitradurga", "lat": 14.2251, "lon": 76.3980, "div": "Bengaluru", "img": "static/images/space_rocket.jpg", "news": "Challakere Science City (ISRO, DRDO ATR, BARC, IISc)."}
+        {
+            "name": dt["name"],
+            "hq": dt["hq"],
+            "lat": dt["lat"],
+            "lon": dt["lon"],
+            "div": dt["division"],
+            "img": _resolve_map_img(dt.get("img", "static/images/karnataka_vidhana.jpg")),
+            "news": dt["facts"],
+        }
+        for dt in geography_atlas.KARNATAKA_DISTRICTS
     ]
-
-    for d in dams_data:
-        d["image"] = _resolve_map_img(d["image"])
-    for dt in districts_data:
-        dt["img"] = _resolve_map_img(dt["img"])
 
     india_hotspots = [
         {"name": p["name"], "category": p["category"], "lat": p["lat"], "lon": p["lon"], "facts": p["facts"]}
@@ -380,14 +360,20 @@ def _safe_json_for_html(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
-def get_interactive_map_html() -> str:
-    data = get_map_data()
+def get_interactive_map_html(
+    saved_vault_ids: Optional[set] = None,
+    map_data_override: Optional[Dict[str, Any]] = None,
+) -> str:
+    data = map_data_override if map_data_override is not None else get_map_data()
     api_key = config._get_secret("GOOGLE_MAPS_API_KEY", "") or config.GOOGLE_MAPS_API_KEY
+    pre_saved = sorted(str(x).replace("ramsar_", "") for x in (saved_vault_ids or set()) if str(x).startswith("ramsar_"))
+    pre_saved_json = _safe_json_for_html(pre_saved)
     maps_script_tag = (
         f'<script async defer src="https://maps.googleapis.com/maps/api/js?key={api_key}&callback=initYouToUpscMap"></script>'
         if api_key
-        else '<script>document.addEventListener("DOMContentLoaded",function(){var b=document.getElementById("map-error-banner");if(b){b.style.display="block";b.textContent="🔑 GOOGLE_MAPS_API_KEY is not configured yet. Add it in Streamlit Cloud App Settings -> Secrets (or GitHub Actions Secrets / local .env) to load the interactive Google Map canvas. All East/West River & Ramsar cards below remain active.";}});</script>'
+        else '<script>window.addEventListener("DOMContentLoaded",function(){if(typeof initLeafletFallback==="function"){initLeafletFallback();}});</script>'
     )
+    engine_label = "Google Maps API · Click any river line or Ramsar pin for UPSC/KEA details" if api_key else "OpenStreetMap / CARTO Atlas (Add GOOGLE_MAPS_API_KEY for Google Terrain/Satellite)"
 
     rivers_json = _safe_json_for_html(data["rivers"])
     dams_json = _safe_json_for_html(data["dams"])
@@ -415,6 +401,8 @@ def get_interactive_map_html() -> str:
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <title>You to UPSC | Google Maps Current Affairs Atlas</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         * {{ box-sizing: border-box; }}
         html, body {{
@@ -669,7 +657,7 @@ def get_interactive_map_html() -> str:
                 <span class="dot-item"><span class="dot" style="background:#16a34a;"></span>KA Protected</span>
                 <span class="dot-item"><span class="dot" style="background:#f59e0b;"></span>31 Districts</span>
             </div>
-            <div><b>Google Maps API</b> · Click any river line or Ramsar pin for UPSC/KEA details</div>
+            <div><b id="map-engine-label">{engine_label}</b></div>
         </div>
     </div>
 
@@ -684,6 +672,9 @@ def get_interactive_map_html() -> str:
         var kaProtData = {ka_prot_json};
 
         var map = null;
+        var leafletMap = null;
+        var leafletLayers = null;
+        var usingLeaflet = false;
         var activeInfoWindow = null;
         var groups = {{
             live: [],
@@ -737,9 +728,194 @@ def get_interactive_map_html() -> str:
         }}
 
         window.gm_authFailure = function() {{
-            var banner = document.getElementById("map-error-banner");
-            if (banner) banner.style.display = "block";
+            if (typeof initLeafletFallback === "function") {{
+                initLeafletFallback("Google Maps key/referrer notice — switched automatically to interactive OpenStreetMap / CARTO mode.");
+            }} else {{
+                var banner = document.getElementById("map-error-banner");
+                if (banner) banner.style.display = "block";
+            }}
         }};
+
+        function buildLiveHtml(lp) {{
+            var itemsHtml = lp.items.map(function(it) {{
+                var linkHtml = it.link ? " <a href='" + escHtml(it.link) + "' target='_blank'>Source ↗</a>" : "";
+                return "<div class='iw-item'>" +
+                    "<b>" + escHtml(it.title) + "</b><br/>" +
+                    "<span style='color:#64748b;font-size:10.5px;'>" + escHtml(it.source) + " · " + escHtml(it.gs) + " · " + escHtml(it.date) + "</span>" +
+                    (it.summary ? "<div style='margin-top:3px;color:#334155;'>" + escHtml(it.summary) + linkHtml + "</div>" : linkHtml) +
+                "</div>";
+            }}).join("");
+            return "<div class='iw-card'>" +
+                (lp.image ? "<img src='" + escHtml(lp.image) + "' alt='" + escHtml(lp.name) + "' />" : "") +
+                "<div class='iw-title'>🔴 " + escHtml(lp.name) + "</div>" +
+                "<span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>CURRENT AFFAIRS · " + escHtml(lp.scope.toUpperCase()) + "</span>" +
+                "<span class='iw-badge' style='background:#e0e7ff;color:#3730a3;'>" + lp.items.length + " Story Tag(s)</span>" +
+                itemsHtml +
+            "</div>";
+        }}
+
+        function buildRiverHtml(r, isWest) {{
+            var rivBadgeBg = isWest ? "#d1fae5" : "#dbeafe";
+            var rivBadgeFg = isWest ? "#065f46" : "#1e40af";
+            var rivDirLabel = isWest ? "⬅️ WEST-FLOWING" : "➡️ EAST-FLOWING";
+            return "<div class='iw-card'>" +
+                "<div class='iw-title'>🌊 " + escHtml(r.name) + "</div>" +
+                "<span class='iw-badge' style='background:" + rivBadgeBg + ";color:" + rivBadgeFg + ";'>" + rivDirLabel + " · " + escHtml(r.region || "India") + "</span>" +
+                "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>Length: " + escHtml(r.length_km || "Major Basin") + "</span>" +
+                "<div class='iw-item' style='border-left-color:" + escHtml(r.color || "#2563eb") + ";'>" +
+                    "<b>🧭 Course:</b> " + escHtml(r.origin || "") + " ➔ " + escHtml(r.mouth || r.drainage || "") + "<br/>" +
+                    "<b>🏞️ Drainage:</b> " + escHtml(r.drainage || "") +
+                "</div>" +
+                "<div class='iw-item' style='border-left-color:#0d9488;margin-top:4px;'>" +
+                    "<b>✨ Speciality:</b> " + escHtml(r.speciality || r.facts || "") + "<br/>" +
+                    "<b>🔗 Tributaries / Projects:</b> " + escHtml(r.tributaries || "") + " | " + escHtml((r.dams || []).join(", ")) +
+                "</div>" +
+            "</div>";
+        }}
+
+        function buildRamsarHtml(rs) {{
+            var qObj = rs.quick_mcq || {{}};
+            var optsBtn = (qObj.options || []).map(function(op, oi) {{
+                return "<button onclick=\\"checkMapMcq('" + rs.id + "'," + oi + ",this)\\" style='display:block;width:100%;text-align:left;margin-top:3px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;font-size:11px;'>" + escHtml(op) + "</button>";
+            }}).join("");
+            var savedNow = mapVault.indexOf(rs.id) !== -1;
+            return "<div class='iw-card'>" +
+                "<img src='" + escHtml(rs.hd_animal_image) + "' style='width:100%;height:160px;object-fit:contain;background:#0f172a;image-rendering:-webkit-optimize-contrast;border-radius:10px;' alt='" + escHtml(rs.animal_name) + "' />" +
+                "<div class='iw-title'>🦩 " + escHtml(rs.name) + "</div>" +
+                "<span class='iw-badge' style='background:#ccfbf1;color:#0f766e;'>RAMSAR · " + escHtml(rs.state) + "</span>" +
+                "<span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>IUCN: " + escHtml(rs.iucn) + "</span>" +
+                "<span class='iw-badge' style='background:#fef3c7;color:#92400e;'>" + escHtml(rs.pyq_tag || '') + "</span>" +
+                "<div class='iw-item' style='border-left-color:#0d9488;'>" +
+                    "<b>🐾 Flagship:</b> " + escHtml(rs.animal_name) + " (<i>" + escHtml(rs.animal_scientific) + "</i> · " + escHtml(rs.wpa) + ")<br/>" +
+                    escHtml(rs.animal_note) +
+                "</div>" +
+                "<div class='iw-item' style='border-left-color:#0284c7;margin-top:5px;'>" +
+                    "<b>💧 Uniqueness (" + escHtml(rs.river_basin) + "):</b><br/>" + escHtml(rs.unique_features) +
+                "</div>" +
+                "<div style='display:flex;gap:6px;margin-top:7px;'>" +
+                    "<button onclick=\\"toggleMapVault('" + rs.id + "',this)\\" style='flex:1;padding:5px 8px;border-radius:999px;border:1px solid #6366f1;background:#eef2ff;color:#3730a3;font-size:11px;font-weight:800;'>" + (savedNow ? "✅ Saved" : "🔖 + Vault") + "</button>" +
+                    "<button onclick=\\"toggleMapMcqBox('" + rs.id + "')\\" style='flex:1;padding:5px 8px;border-radius:999px;border:1px solid #2563eb;background:#dbeafe;color:#1e40af;font-size:11px;font-weight:800;'>⚡ Quick MCQ</button>" +
+                "</div>" +
+                "<div id='map-mcq-" + rs.id + "' style='display:none;margin-top:6px;padding:7px;background:#eff6ff;border-left:3px solid #2563eb;border-radius:6px;font-size:11px;'>" +
+                    "<b>" + escHtml(qObj.q || '') + "</b>" + optsBtn +
+                    "<div id='map-mcq-ans-" + rs.id + "' style='margin-top:4px;font-weight:700;'></div>" +
+                "</div>" +
+            "</div>";
+        }}
+
+        function initLeafletFallback(noticeMsg) {{
+            if (typeof L === "undefined") {{
+                var banner = document.getElementById("map-error-banner");
+                if (banner) {{
+                    banner.style.display = "block";
+                    banner.textContent = "Interactive map tiles unavailable offline. River & Ramsar cards below remain active.";
+                }}
+                return;
+            }}
+            usingLeaflet = true;
+            map = null;
+            searchablePins = [];
+            var mapDiv = document.getElementById("gmap");
+            if (leafletMap) {{ leafletMap.remove(); }}
+            mapDiv.innerHTML = "";
+            if (noticeMsg) {{
+                var b = document.getElementById("map-error-banner");
+                if (b) {{
+                    b.style.display = "block";
+                    b.style.background = "#eff6ff";
+                    b.style.color = "#1e3a8a";
+                    b.style.borderColor = "#bfdbfe";
+                    b.textContent = noticeMsg;
+                }}
+            }}
+            var lbl = document.getElementById("map-engine-label");
+            if (lbl) lbl.textContent = "OpenStreetMap / CARTO Atlas · Click any river line or pin for UPSC/KEA details";
+
+            var isMobile = window.innerWidth <= 640;
+            leafletMap = L.map("gmap", {{ center: [21.5, 78.5], zoom: isMobile ? 3 : 4 }});
+            var voyager = L.tileLayer("https://{{s}}.basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png", {{
+                attribution: "&copy; OpenStreetMap &copy; CARTO",
+                maxZoom: 18
+            }}).addTo(leafletMap);
+            var topo = L.tileLayer("https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png", {{
+                attribution: "&copy; OpenStreetMap",
+                maxZoom: 18
+            }});
+            L.control.layers({{"CARTO Voyager": voyager, "OpenStreetMap": topo}}, null, {{position: "topleft"}}).addTo(leafletMap);
+
+            leafletLayers = {{
+                live: L.layerGroup().addTo(leafletMap),
+                ramsar: L.layerGroup().addTo(leafletMap),
+                world: L.layerGroup().addTo(leafletMap),
+                nation: L.layerGroup().addTo(leafletMap),
+                kar: L.layerGroup().addTo(leafletMap),
+                east: L.layerGroup().addTo(leafletMap),
+                west: L.layerGroup().addTo(leafletMap),
+                kaprot: L.layerGroup().addTo(leafletMap)
+            }};
+
+            function lDot(lat, lon, color, radius, title, html, grpList, searchTxt) {{
+                var m = L.circleMarker([lat, lon], {{
+                    radius: radius,
+                    fillColor: color,
+                    color: "#ffffff",
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.94
+                }}).bindTooltip(title).bindPopup(html, {{ maxWidth: 320 }});
+                grpList.forEach(function(g) {{ m.addTo(leafletLayers[g]); }});
+                searchablePins.push({{ text: searchTxt.toLowerCase(), marker: m, html: html, lat: lat, lng: lon }});
+                return m;
+            }}
+
+            livePlacesData.forEach(function(lp) {{
+                var isWorld = lp.scope === "World";
+                var color = isWorld ? "#e11d48" : (lp.scope === "Karnataka" ? "#f97316" : "#ef4444");
+                var grps = ["live", isWorld ? "world" : "nation"];
+                var hay = lp.name + " " + lp.scope + " " + lp.items.map(function(x) {{ return x.title; }}).join(" ");
+                lDot(lp.lat, lp.lon, color, 8, lp.name + " (" + lp.scope + ")", buildLiveHtml(lp), grps, hay);
+            }});
+
+            worldData.forEach(function(w) {{
+                var html = "<div class='iw-card'><div class='iw-title'>🌍 " + escHtml(w.name) + "</div><span class='iw-badge' style='background:#e0f2fe;color:#0369a1;'>" + escHtml(w.category) + " · WORLD</span><div class='iw-item' style='border-left-color:#0284c7;'>" + escHtml(w.facts) + "</div></div>";
+                lDot(w.lat, w.lon, "#0284c7", 6.5, w.name, html, ["world"], w.name + " " + w.category + " world");
+            }});
+
+            indiaData.forEach(function(ind) {{
+                var html = "<div class='iw-card'><div class='iw-title'>🇮🇳 " + escHtml(ind.name) + "</div><span class='iw-badge' style='background:#dbeafe;color:#1e40af;'>" + escHtml(ind.category) + " · INDIA</span><div class='iw-item' style='border-left-color:#2563eb;'>" + escHtml(ind.facts) + "</div></div>";
+                lDot(ind.lat, ind.lon, "#2563eb", 6.5, ind.name, html, ["nation"], ind.name + " " + ind.category + " india");
+            }});
+
+            riversData.forEach(function(r) {{
+                var isWest = r.flow_direction === "West-Flowing";
+                var col = r.color || (isWest ? "#10b981" : "#2563eb");
+                var grp = isWest ? "west" : "east";
+                var rivHtml = buildRiverHtml(r, isWest);
+                var poly = L.polyline(r.coords, {{ color: col, weight: r.weight || 4, opacity: 0.88 }}).bindPopup(rivHtml, {{ maxWidth: 320 }});
+                poly.addTo(leafletLayers[grp]);
+                var mid = r.coords[Math.floor(r.coords.length / 2)] || r.coords[0];
+                lDot(mid[0], mid[1], col, 5.5, r.name, rivHtml, [grp], r.name + " " + (r.region || "") + " " + (r.flow_direction || "") + " " + (r.tributaries || "") + " river");
+            }});
+
+            damsData.forEach(function(d) {{
+                var html = "<div class='iw-card'><img src='" + escHtml(d.image) + "' alt='" + escHtml(d.name) + "' /><div class='iw-title'>💧 " + escHtml(d.name) + "</div><span class='iw-badge' style='background:#fee2e2;color:#991b1b;'>River: " + escHtml(d.river) + "</span><span class='iw-badge' style='background:#fef3c7;color:#92400e;'>Cap: " + escHtml(d.capacity) + "</span><div class='iw-item' style='border-left-color:#dc2626;'><b>" + escHtml(d.district) + ":</b> " + escHtml(d.news) + "</div></div>";
+                lDot(d.lat, d.lon, "#dc2626", 7, d.name, html, ["kar"], d.name + " " + d.river + " " + d.district);
+            }});
+
+            districtsData.forEach(function(dt) {{
+                var html = "<div class='iw-card'><img src='" + escHtml(dt.img) + "' alt='" + escHtml(dt.name) + "' /><div class='iw-title'>📍 " + escHtml(dt.name) + "</div><span class='iw-badge' style='background:#fef3c7;color:#92400e;'>HQ: " + escHtml(dt.hq) + "</span><span class='iw-badge' style='background:#e0e7ff;color:#3730a3;'>" + escHtml(dt.div) + " Division</span><div class='iw-item' style='border-left-color:#f59e0b;'><b>What Happened Here:</b><br/>" + escHtml(dt.news) + "</div></div>";
+                lDot(dt.lat, dt.lon, "#f59e0b", 5.8, dt.name, html, ["kar"], dt.name + " " + dt.hq + " " + dt.div + " karnataka");
+            }});
+
+            ramsarData.forEach(function(rs) {{
+                lDot(rs.lat, rs.lon, "#0d9488", 8, rs.name + " · " + rs.animal_name, buildRamsarHtml(rs), ["ramsar"], rs.name + " " + rs.state + " " + rs.animal_name + " ramsar " + rs.river_basin);
+            }});
+
+            kaProtData.forEach(function(kp) {{
+                var html = "<div class='iw-card'><div class='iw-title'>🌳 " + escHtml(kp.name) + "</div><span class='iw-badge' style='background:#dcfce7;color:#166534;'>" + escHtml(kp.type) + "</span><span class='iw-badge' style='background:#fef3c7;color:#92400e;'>" + escHtml(kp.district) + "</span><div class='iw-item' style='border-left-color:#16a34a;'>" + escHtml(kp.facts) + "</div></div>";
+                lDot(kp.lat, kp.lon, "#16a34a", 7, kp.name, html, ["kaprot"], kp.name + " " + kp.district + " " + kp.type + " karnataka");
+            }});
+        }}
 
         function initYouToUpscMap() {{
             var isMobile = window.innerWidth <= 640;
@@ -997,13 +1173,23 @@ def get_interactive_map_html() -> str:
             }});
         }}
 
+        var preSavedRamsar = {pre_saved_json};
         var mapVault = [];
         try {{ mapVault = JSON.parse(localStorage.getItem("yt_ramsar_vault") || "[]"); }} catch (e) {{}}
+        preSavedRamsar.forEach(function(rid) {{
+            if (mapVault.indexOf(rid) === -1) mapVault.push(rid);
+        }});
         function toggleMapVault(id, btn) {{
             var i = mapVault.indexOf(id);
+            var op = "add";
             if (i === -1) {{ mapVault.push(id); btn.textContent = "✅ Saved (" + mapVault.length + ")"; }}
-            else {{ mapVault.splice(i, 1); btn.textContent = "🔖 + Vault"; }}
+            else {{ mapVault.splice(i, 1); btn.textContent = "🔖 + Vault"; op = "del"; }}
             try {{ localStorage.setItem("yt_ramsar_vault", JSON.stringify(mapVault)); }} catch (e) {{}}
+            try {{
+                if (window.parent && window.parent !== window) {{
+                    window.parent.postMessage({{ type: "yt_vault_op", id: "ramsar_" + id, op: op }}, "*");
+                }}
+            }} catch (e) {{}}
         }}
         function toggleMapMcqBox(id) {{
             var el = document.getElementById("map-mcq-" + id);
@@ -1035,39 +1221,51 @@ def get_interactive_map_html() -> str:
             groupVisible[name] = !groupVisible[name];
             var btn = document.getElementById("btn-" + name);
             if (btn) btn.classList.toggle("active", groupVisible[name]);
+            if (usingLeaflet && leafletMap && leafletLayers && leafletLayers[name]) {{
+                if (groupVisible[name]) leafletLayers[name].addTo(leafletMap);
+                else leafletMap.removeLayer(leafletLayers[name]);
+                return;
+            }}
             groups[name].forEach(function(item) {{
                 item.setMap(groupVisible[name] ? map : null);
             }});
         }}
 
         function jumpViewport(preset) {{
-            if (!map) return;
+            var targetLat = 21.5, targetLng = 78.5, targetZoom = (window.innerWidth <= 640 ? 4 : 5);
             if (preset === "world") {{
-                map.setCenter({{ lat: 20.0, lng: 25.0 }});
-                map.setZoom(2);
+                targetLat = 20.0; targetLng = 25.0; targetZoom = 2;
             }} else if (preset === "karnataka") {{
-                map.setCenter({{ lat: 14.8, lng: 75.8 }});
-                map.setZoom(7);
+                targetLat = 14.8; targetLng = 75.8; targetZoom = 7;
             }} else if (preset === "ramsar") {{
-                map.setCenter({{ lat: 22.8, lng: 81.5 }});
-                map.setZoom(window.innerWidth <= 640 ? 4 : 5);
-            }} else {{
-                map.setCenter({{ lat: 21.5, lng: 78.5 }});
-                map.setZoom(window.innerWidth <= 640 ? 4 : 5);
+                targetLat = 22.8; targetLng = 81.5; targetZoom = (window.innerWidth <= 640 ? 4 : 5);
             }}
+            if (usingLeaflet && leafletMap) {{
+                leafletMap.setView([targetLat, targetLng], targetZoom);
+                return;
+            }}
+            if (!map) return;
+            map.setCenter({{ lat: targetLat, lng: targetLng }});
+            map.setZoom(targetZoom);
         }}
 
         function filterAndJump(ev) {{
-            if (!map) return;
             var q = (document.getElementById("placeSearch").value || "").trim().toLowerCase();
             if (!q) return;
             var hit = searchablePins.find(function(p) {{ return p.text.indexOf(q) !== -1; }});
-            if (hit && (ev.key === "Enter" || q.length >= 4)) {{
-                map.panTo({{ lat: hit.lat, lng: hit.lng }});
-                map.setZoom(6);
-                if (ev.key === "Enter") {{
-                    openIW(hit.marker, hit.html);
+            if (!hit || (ev.key !== "Enter" && q.length < 4)) return;
+            if (usingLeaflet && leafletMap) {{
+                leafletMap.setView([hit.lat, hit.lng], 6);
+                if (ev.key === "Enter" && hit.marker && hit.marker.openPopup) {{
+                    hit.marker.openPopup();
                 }}
+                return;
+            }}
+            if (!map) return;
+            map.panTo({{ lat: hit.lat, lng: hit.lng }});
+            map.setZoom(6);
+            if (ev.key === "Enter") {{
+                openIW(hit.marker, hit.html);
             }}
         }}
     </script>

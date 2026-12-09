@@ -17,6 +17,8 @@ def deterministic_id(prefix: str, unique_key: str) -> str:
 
 try:
     import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
     from bs4 import BeautifulSoup
     THIRD_PARTY_SCRAPER_AVAILABLE = True
 except ImportError:
@@ -139,6 +141,33 @@ PAYWALL_NOISE = [
     "for online only",
 ]
 
+_CAMELCASE_WHITELIST = {
+    "youtube", "mygov", "digilocker", "linkedin", "github", "whatsapp",
+    "esanjeevani", "egramswaraj", "epanchayat", "ecourts", "eshram",
+    "laqshya", "paytm", "phonepe", "chatgpt", "openai", "deepseek",
+    "iphone", "ipad", "macbook", "bharatnet", "astrosat", "chandrayaan",
+    "powerpoint", "javascript", "wordpress", "mastercard", "playstore",
+}
+
+
+def fix_concatenated_words(text: str) -> str:
+    """Separates concatenated HTML tag boundaries (e.g. 'HealthAyush' -> 'Health. Ayush') without breaking MyGov/YouTube."""
+    if not text:
+        return ""
+
+    def _repl(match: re.Match) -> str:
+        full_tok = match.group(0)
+        if full_tok.lower() in _CAMELCASE_WHITELIST:
+            return full_tok
+        prefix = match.group(1)
+        # Keep short prefixes like iPhone, eGov, MyGov, McDonald, MacBook, DePaul intact
+        if len(prefix) < 4:
+            return full_tok
+        return f"{prefix}. {match.group(2)}"
+
+    return re.sub(r"\b([A-Za-z][a-z]{0,23})([A-Z][a-z]{2,}\w*)\b", _repl, text)
+
+
 def clean_paywall_and_whitespace(text: str) -> str:
     """Removes paywall nag banners and collapses abnormal spacing safely."""
     if not text:
@@ -147,8 +176,7 @@ def clean_paywall_and_whitespace(text: str) -> str:
     text = re.sub(r"\b[A-Za-z ]{0,24}\bbyline for online only\b[.!]?", " ", text, flags=re.IGNORECASE)
     for noise in PAYWALL_NOISE:
         text = re.sub(re.escape(noise) + r"[^\n.!?]*[.!?]?(?:\s*\n|$)?", " ", text, flags=re.IGNORECASE)
-    # Fix missing spaces between lowercase+Uppercase from stripped HTML tags (e.g., HealthAyush -> Health. Ayush)
-    text = re.sub(r'([a-z])([A-Z][a-z]{2,})', r'\1. \2', text)
+    text = fix_concatenated_words(text)
     text = re.sub(r'[ \t]+', ' ', text)
     return text.strip()
 
@@ -204,8 +232,36 @@ class PIBScraper:
         if THIRD_PARTY_SCRAPER_AVAILABLE:
             self.session = requests.Session()
             self.session.headers.update(config.BROWSER_HEADERS)
+            retry_cfg = Retry(
+                total=3,
+                backoff_factor=0.5,
+                status_forcelist=[429, 500, 502, 503, 504],
+                allowed_methods=["GET", "HEAD"],
+            )
+            adapter = HTTPAdapter(max_retries=retry_cfg)
+            self.session.mount("https://", adapter)
+            self.session.mount("http://", adapter)
         else:
             self.session = None
+
+    @staticmethod
+    def _extract_html_date(soup, fallback: str = "") -> str:
+        """Attempts to parse a real publication date from common meta/time/PMIndia elements."""
+        if soup is None:
+            return fallback
+        for meta in [
+            soup.find("meta", property="article:published_time"),
+            soup.find("meta", attrs={"name": "pubdate"}),
+            soup.find("meta", attrs={"name": "publish-date"}),
+        ]:
+            if meta and meta.get("content"):
+                return clean_date_string(meta.get("content")[:25])
+        time_el = soup.find("time") or soup.find(class_=re.compile(r"date|time|posted", re.I))
+        if time_el:
+            txt = clean_date_string(time_el.get_text(" ", strip=True))
+            if re.search(r"\d{4}", txt):
+                return txt[:40]
+        return fallback
 
     def _make_request(self, url: str) -> Optional[str]:
         try:
@@ -433,10 +489,12 @@ class PIBScraper:
                     ep_html = self._make_request(full_link)
                     content = ""
                     ep_img = ""
+                    ep_date = "Monthly Address"
                     yt_link = "https://www.youtube.com/results?search_query=mann+ki+baat+latest+episode"
                     if ep_html:
                         ep_soup = BeautifulSoup(ep_html, "html.parser")
                         ep_img = extract_media_from_soup(ep_soup, full_link)
+                        ep_date = self._extract_html_date(ep_soup, "Monthly Address")
                         paras = [p.get_text(strip=True) for p in ep_soup.find_all("p") if len(p.get_text(strip=True)) > 40]
                         content = "\n\n".join(paras[:15])
                         for iframe in ep_soup.find_all("iframe"):
@@ -451,7 +509,7 @@ class PIBScraper:
                         "ministry": "Prime Minister's Office (PMO)",
                         "link": full_link,
                         "youtube_link": yt_link,
-                        "published_date": "Monthly Address",
+                        "published_date": ep_date,
                         "content": content or txt,
                         "source_name": "Mann Ki Baat (PM Address)",
                         "image_url": ep_img
@@ -489,9 +547,11 @@ class PIBScraper:
                     item_html = self._make_request(full_link)
                     content = ""
                     item_img = ""
+                    item_date = "Official Release"
                     if item_html:
                         item_soup = BeautifulSoup(item_html, "html.parser")
                         item_img = extract_media_from_soup(item_soup, full_link)
+                        item_date = self._extract_html_date(item_soup, "Official Release")
                         paras = [p.get_text(strip=True) for p in item_soup.find_all("p") if len(p.get_text(strip=True)) > 35]
                         content = "\n\n".join(paras[:10])
 
@@ -500,7 +560,7 @@ class PIBScraper:
                         "title": txt,
                         "ministry": "Prime Minister's Office (PMO)",
                         "link": full_link,
-                        "published_date": "Official Release",
+                        "published_date": item_date,
                         "content": content or txt,
                         "source_name": "PM India (Visits & Cabinet)",
                         "image_url": item_img
