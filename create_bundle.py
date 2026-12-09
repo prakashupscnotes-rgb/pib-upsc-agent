@@ -16,7 +16,6 @@ def create_bundle():
         "scraper.py",
         "interactive_map.py",
         "geography_atlas.py",
-        "vajiram_content.py",
         "portal_content.py",
         "database.py",
         "agent.py",
@@ -61,6 +60,16 @@ def create_bundle():
                 full_path = os.path.join(root, file)
                 zipf.write(full_path, arcname=full_path)
                 print(f"Added {full_path}")
+
+        # Include automated test suite
+        for root, dirs, files in os.walk("tests"):
+            if "__pycache__" in root:
+                continue
+            for file in files:
+                if file.endswith(".py"):
+                    full_path = os.path.join(root, file)
+                    zipf.write(full_path, arcname=full_path)
+                    print(f"Added {full_path}")
 
     print(f"\nBundle created successfully: {zip_filename} ({os.path.getsize(zip_filename)} bytes)")
 

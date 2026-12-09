@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 # Load .env file safely without requiring python-dotenv
@@ -23,17 +24,18 @@ def _get_secret(key: str, default: str = "") -> str:
     val = os.getenv(key)
     if val:
         return val.strip()
-    try:
-        import streamlit as st
-        from streamlit.runtime.scriptrunner import get_script_run_ctx
-        if get_script_run_ctx() is not None:
-            sec_val = st.secrets.get(key, "")
-            if sec_val:
-                sec_str = str(sec_val).strip()
-                os.environ.setdefault(key, sec_str)
-                return sec_str
-    except Exception:
-        pass
+    if "streamlit" in sys.modules:
+        try:
+            import streamlit as st
+            from streamlit.runtime.scriptrunner import get_script_run_ctx
+            if get_script_run_ctx() is not None:
+                sec_val = st.secrets.get(key, "")
+                if sec_val:
+                    sec_str = str(sec_val).strip()
+                    os.environ.setdefault(key, sec_str)
+                    return sec_str
+        except Exception:
+            pass
     return default
 
 
@@ -42,6 +44,10 @@ GEMINI_API_KEY = _get_secret("GEMINI_API_KEY", "")
 TELEGRAM_BOT_TOKEN = _get_secret("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = _get_secret("TELEGRAM_CHAT_ID", "")
 GOOGLE_MAPS_API_KEY = _get_secret("GOOGLE_MAPS_API_KEY", "")
+ADMIN_PIN = _get_secret("ADMIN_PIN", "")
+
+# Gemini models ordered by preference (free-tier Flash models)
+GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
 
 # Database path
 DB_PATH = BASE_DIR / "pib_upsc.db"

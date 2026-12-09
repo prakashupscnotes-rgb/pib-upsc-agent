@@ -4,12 +4,16 @@
 *.zip
 tmp_*.js
 tmp_map.html
+gh_temp.db
+*.db-wal
+*.db-shm
 
-# Python cache
+# Python & Test cache
 __pycache__/
 *.py[cod]
 *$py.class
 *.log
+.pytest_cache/
 
 # Environments
 .venv/

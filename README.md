@@ -6,18 +6,18 @@ A 100% free, automated Agentic AI application that continuously monitors the **P
 
 ## 🌟 Key Features
 
-1. **Continuous PIB Monitoring**:
-   - Fetches official English press releases from `pib.gov.in`.
-   - Built-in anti-blocking headers and automatic deduplication via SQLite.
-2. **Multi-Stage Agentic AI (Powered by Google Gemini 2.5 Flash Free Tier)**:
-   - **Relevance Gatekeeper**: Drops routine protocol greetings, minor transfers, and political rallies.
-   - **Syllabus Mapper**: Classifies news into GS-1, GS-2, GS-3, GS-4, or Prelims Pointer.
-   - **Inshorts Summarizer**: Generates 60–80 word summaries, 2–3 high-yield Prelims facts, and 1 Mains dimension.
-3. **Dual Delivery Interface**:
-   - **Mobile Push (Telegram)**: Real-time formatted cards on your phone with inline button `[📖 Read Full PIB Article]` linking directly to PIB.
-   - **Web App (Streamlit)**: Modern dashboard with GS syllabus filters, keyword search, and on-demand sync.
+1. **Continuous Twice-Daily PIB & Press Monitoring**:
+   - Fetches official English press releases from `pib.gov.in` plus PM India, Mann Ki Baat, Karnataka State News, The Hindu & Indian Express.
+   - Built-in retry adapters, HTTP headers, and indexed SQLite + FTS5 deduplication.
+2. **Multi-Stage Agentic AI (Powered by Google Gemini Flash Free Tier + Deterministic Fallback)**:
+   - **Relevance Gatekeeper**: Drops routine protocol greetings, tabloid crime, local political spats, and minor notices.
+   - **Syllabus Mapper**: Classifies news into GS-1, GS-2, GS-3, GS-4, or Prelims Pointer with pillar & sub-topic tags.
+   - **Inshorts Summarizer & Statement MCQ Builder**: Generates 50–75 word summaries, Prelims facts with Static Linkage, Mains fodder, and daily UPSC/KEA statement MCQs.
+3. **Dual Delivery Interface + Mobile Home Screen PWA**:
+   - **Mobile Push (Telegram)**: Real-time HTML-safe cards bounded within 4,096 characters with direct PIB links.
+   - **Web App (Streamlit)**: Cached dashboard with FTS5 keyword search, GS filters, per-profile GS Vault + Markdown/Anki CSV export, interactive Wildlife & Defence/Space explorers, Google Maps + automatic Leaflet/OpenStreetMap fallback, and `You to Upsc` mobile Home Screen icons (`manifest.webmanifest` & `apple-touch-icon`).
 4. **100% Free 24/7 Cloud Automation**:
-   - Includes a ready-to-use **GitHub Actions** cron workflow that runs automatically in the cloud every hour with zero hosting costs.
+   - Includes a ready-to-use **GitHub Actions** workflow (`.github/workflows/monitor.yml`) that runs twice daily at **08:00 AM & 08:00 PM IST** (`30 2,14 * * *` UTC) and executes automated tests before syncing `pib_upsc.db`.
 
 ---
 
@@ -29,7 +29,7 @@ In your terminal or PowerShell inside `c:\pib notification`:
 pip install -r requirements.txt
 ```
 
-### 2. Configure Free Keys
+### 2. Configure Keys
 Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
@@ -39,21 +39,18 @@ Open `.env` and fill in:
 # 1. Free Gemini API Key: Get from https://aistudio.google.com/
 GEMINI_API_KEY=your_gemini_api_key_here
 
-# 2. Telegram Bot Token:
-# - Open Telegram, search for @BotFather
-# - Send /newbot, give it a name and username
-# - Copy the API token given by BotFather
+# 2. Telegram Bot Token & Chat ID (Optional for web-only usage)
 TELEGRAM_BOT_TOKEN=your_bot_token_here
-
-# 3. Your Telegram Chat ID or Channel:
-# - Send any message to your new bot
-# - Open in browser: https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates
-# - Look for "chat":{"id": 123456789...} and copy that number here
-# - (Or if using a public channel, write @your_channel_name)
 TELEGRAM_CHAT_ID=your_chat_id_here
 
-# Check interval in minutes
-CHECK_INTERVAL_MINUTES=30
+# 3. Google Maps API Key (Optional; falls back to Leaflet/OpenStreetMap when omitted)
+GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
+
+# 4. Optional Admin PIN to lock Ops & manual sync buttons on public deployments
+ADMIN_PIN=
+
+# Twice-daily monitoring interval in minutes (720 = every 12 hours)
+CHECK_INTERVAL_MINUTES=720
 ```
 
 ---
@@ -64,37 +61,39 @@ CHECK_INTERVAL_MINUTES=30
 ```bash
 streamlit run web_app.py
 ```
-- Open your browser at `http://localhost:8501`.
-- Browse filtered UPSC news cards.
-- Click **"🔄 Check & Fetch Latest PIB News"** in the sidebar anytime for an instant manual check.
-- Click **"🔗 Open on PIB Page"** on any card to navigate directly to the official release.
+- Open `http://localhost:8501`.
+- On mobile Safari (iOS) or Chrome (Android), wait ~1–2 seconds for the page to finish loading and tap **Add to Home Screen** — the app installs with the **You to Upsc** logo.
 
 ### Option B: Run Continuous Background Monitor & Telegram Bot
 ```bash
 python main.py
 ```
-- Keeps running continuously in the background.
-- Scrapes PIB every 30 minutes (configurable).
-- Automatically posts every UPSC-relevant release to your Telegram phone app.
+- Runs the twice-daily IST slot checker (`08:00 AM` and `08:00 PM` IST) and broadcasts UPSC-relevant items to Telegram.
 
-### Option C: 24/7 Cloud Automation (Zero Hosting Cost via GitHub Actions)
-1. Push this repository to a private GitHub repo.
-2. In your GitHub repository:
-   - Go to **Settings > Secrets and variables > Actions > New repository secret**.
-   - Add `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `GOOGLE_MAPS_API_KEY`.
-3. The workflow in `.github/workflows/monitor.yml` will automatically run every hour 24/7 for free!
+### Option C: Run Automated Tests
+```bash
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+### Option D: 24/7 Cloud Automation (GitHub Actions)
+1. Push this repository to GitHub.
+2. Under **Settings > Secrets and variables > Actions**, add `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and optionally `GOOGLE_MAPS_API_KEY`.
+3. `.github/workflows/monitor.yml` runs automatically twice every day at 08:00 AM & 08:00 PM IST.
 
 ---
 
-## 📁 File Structure
+## 📁 Key File Structure
 
 | File | Purpose |
 | :--- | :--- |
-| `web_app.py` | Streamlit interactive web dashboard with filters and cards |
-| `main.py` | Background monitor & scheduler |
-| `scraper.py` | PIB RSS and article parser with custom browser headers |
-| `agent.py` | Multi-stage Gemini 2.5 Flash agentic analyzer |
-| `database.py` | SQLite persistence and deduplication engine |
-| `telegram_notifier.py` | Formats and dispatches cards to Telegram with buttons |
-| `config.py` | Settings & environment loader |
-| `.github/workflows/monitor.yml` | 24/7 free cloud cron workflow |
+| `web_app.py` / `streamlit_app.py` | Cached Streamlit dashboard, Shorts studio, Vault export & PWA integration |
+| `main.py` | Twice-daily IST ingestion orchestrator & pipeline lock |
+| `scraper.py` | PIB, PM India, Mann Ki Baat & newspaper RSS/HTML parser with HTTP retries |
+| `agent.py` | Gemini Flash + deterministic UPSC/KEA classifier, MCQ builder & recall engine |
+| `database.py` | SQLite WAL persistence, indexed deduplication, FTS5 search & per-profile Vault |
+| `media_verifier.py` | Publisher/Commons image resolver & unverified-row auto-repair |
+| `interactive_map.py` & `geography_atlas.py` | Google Maps + Leaflet river, Ramsar, district & live-news atlas |
+| `wildlife_habitat.py` & `defence_space_catalog.py` | Interactive biome habitat canvas & Indian Defence/Nuclear/ISRO catalog |
+| `thematic_assets.py` | Custom SVG art/cursors, launch video overlay & mobile PWA head bridge |
+| `telegram_notifier.py` | 4,096-char-safe HTML formatter & Telegram dispatcher |
+| `tests/test_app_suite.py` | Automated unit & integration tests |
