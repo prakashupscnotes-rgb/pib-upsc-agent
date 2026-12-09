@@ -41,7 +41,7 @@ def _get_secret(key: str, default: str = "") -> str:
 GEMINI_API_KEY = _get_secret("GEMINI_API_KEY", "")
 TELEGRAM_BOT_TOKEN = _get_secret("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = _get_secret("TELEGRAM_CHAT_ID", "")
-GOOGLE_MAPS_API_KEY = _get_secret("GOOGLE_MAPS_API_KEY", "AIzaSyAlrkU4akxJT_fUEXI6Xz1gpsbsazL56Nw")
+GOOGLE_MAPS_API_KEY = _get_secret("GOOGLE_MAPS_API_KEY", "")
 
 # Database path
 DB_PATH = BASE_DIR / "pib_upsc.db"

@@ -382,7 +382,12 @@ def _safe_json_for_html(obj: Any) -> str:
 
 def get_interactive_map_html() -> str:
     data = get_map_data()
-    api_key = config.GOOGLE_MAPS_API_KEY
+    api_key = config._get_secret("GOOGLE_MAPS_API_KEY", "") or config.GOOGLE_MAPS_API_KEY
+    maps_script_tag = (
+        f'<script async defer src="https://maps.googleapis.com/maps/api/js?key={api_key}&callback=initYouToUpscMap"></script>'
+        if api_key
+        else '<script>document.addEventListener("DOMContentLoaded",function(){var b=document.getElementById("map-error-banner");if(b){b.style.display="block";b.textContent="🔑 GOOGLE_MAPS_API_KEY is not configured yet. Add it in Streamlit Cloud App Settings -> Secrets (or GitHub Actions Secrets / local .env) to load the interactive Google Map canvas. All East/West River & Ramsar cards below remain active.";}});</script>'
+    )
 
     rivers_json = _safe_json_for_html(data["rivers"])
     dams_json = _safe_json_for_html(data["dams"])
@@ -1066,7 +1071,7 @@ def get_interactive_map_html() -> str:
             }}
         }}
     </script>
-    <script async defer src="https://maps.googleapis.com/maps/api/js?key={api_key}&callback=initYouToUpscMap"></script>
+    {maps_script_tag}
 </body>
 </html>
 """

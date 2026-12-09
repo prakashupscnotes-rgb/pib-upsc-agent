@@ -81,7 +81,7 @@ python main.py
 1. Push this repository to a private GitHub repo.
 2. In your GitHub repository:
    - Go to **Settings > Secrets and variables > Actions > New repository secret**.
-   - Add `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`.
+   - Add `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, and `GOOGLE_MAPS_API_KEY`.
 3. The workflow in `.github/workflows/monitor.yml` will automatically run every hour 24/7 for free!
 
 ---
