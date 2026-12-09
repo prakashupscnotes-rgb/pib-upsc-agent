@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -32,6 +32,10 @@ jobs:
       - name: Install Dependencies
         run: |
           pip install -r requirements.txt
+
+      - name: Run Automated Test Suite
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Run PIB Ingestion & Agentic Evaluation
         env:
@@ -46,21 +50,17 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          
-          # Fetch latest commits from origin
-          git fetch origin main || true
-          
-          # Stash database changes
-          git stash
-          # Reset working branch cleanly to latest origin/main
-          git reset --hard origin/main || true
-          # Restore updated database changes
-          git stash pop || true
-          
           git add pib_upsc.db
           if git diff --staged --quiet; then
             echo "No database changes to commit."
           else
-            git commit -m "Auto-update UPSC & PIB database [skip ci]" || echo "Nothing to commit"
-            git push origin main || git push --force-with-lease origin main || echo "Sync completed."
+            git commit -m "Auto-update UPSC & PIB database [skip ci]"
+            if ! git push origin main; then
+              echo "Remote updated concurrently; rebasing and re-running ingestion cleanly..."
+              git reset --hard HEAD~1
+              git pull --rebase origin main
+              python -c "import main; main.run_pipeline(force=True)"
+              git add pib_upsc.db
+              git diff --staged --quiet || (git commit -m "Auto-update UPSC & PIB database [skip ci]" && git push origin main)
+            fi
           fi
