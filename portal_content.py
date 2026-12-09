@@ -290,6 +290,230 @@ SPECIES_IN_NEWS = [
             "ans": 0,
             "exp": "Nilgiri Tahr inhabits steep montane Shola-grassland escarpments (~1,200–2,600 m) of Kerala & Tamil Nadu, anchored by Eravikulam & Mukurthi NPs."
         }
+    },
+    {
+        "id": "species_indian_rhino",
+        "name": "Greater One-Horned Rhinoceros (Rhinoceros unicornis)",
+        "scientific_name": "Rhinoceros unicornis",
+        "wiki_title": "Indian rhinoceros",
+        "biome": "Wetlands / Ramsar",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Kaziranga Floodplain & IRV-2020",
+        "protected_areas": "Kaziranga NP, Pobitora WLS, Manas NP (Assam), Jaldapara (WB), Dudhwa (UP)",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Greater_one-horned_rhinoceros_%28Rhinoceros_unicornis%29_Kaziranga.jpg",
+        "iucn_status": "Vulnerable",
+        "iucn_badge_color": "#d97706",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I",
+        "karnataka_link": "Flagship tall alluvial floodplain grazer under Indian Rhino Vision (Kaziranga & Deepor Beel Brahmaputra belt).",
+        "why_in_news": "Kaziranga & Assam translocation success (Indian Rhino Vision) and Brahmaputra flood highland corridor monitoring.",
+        "quick_mcq": {
+            "q": "Which Protected Area holds the single highest density & overall population of the Greater One-Horned Rhinoceros in India?",
+            "options": [
+                "A) Kaziranga National Park (and Pobitora WLS), Assam",
+                "B) Keibul Lamjao National Park, Manipur",
+                "C) Desert National Park, Rajasthan",
+                "D) Gulf of Mannar Marine NP, Tamil Nadu"
+            ],
+            "ans": 0,
+            "exp": "Kaziranga NP holds the world's largest Greater One-Horned Rhino population (~2,600+), while Pobitora WLS has the highest ecological density."
+        }
+    },
+    {
+        "id": "species_sangai_deer",
+        "name": "Sangai Brow-Antlered Deer (Rucervus eldii)",
+        "scientific_name": "Rucervus eldii",
+        "wiki_title": "Eld's deer",
+        "biome": "Wetlands / Ramsar",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Phumdis of Loktak Lake & State Animal of Manipur",
+        "protected_areas": "Keibul Lamjao National Park, Loktak Lake (Bishnupur, Manipur)",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/07/Eld%27s_deer_or_thamin_%28Panolia_eldii_eldii%29_stag.jpg",
+        "iucn_status": "Endangered",
+        "iucn_badge_color": "#dc2626",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I",
+        "karnataka_link": "Manipur State Animal ('Dancing Deer') endemic exclusively to buoyant organic Phumdi islands of Loktak Lake.",
+        "why_in_news": "Wetland hydrology & Montreux Record conservation efforts for Phumdi thickness in Keibul Lamjao National Park.",
+        "quick_mcq": {
+            "q": "The Endangered Sangai ('Dancing Deer') survives naturally only upon floating biomass 'Phumdis' inside:",
+            "options": [
+                "A) Keibul Lamjao National Park on Loktak Lake, Manipur",
+                "B) Chilika Lagoon, Odisha",
+                "C) Bhitarkanika Mangroves, Odisha",
+                "D) Dachigam National Park, J&K"
+            ],
+            "ans": 0,
+            "exp": "Keibul Lamjao on Loktak Lake (Manipur, Montreux Record site) is the world's only floating National Park and natural Sangai refuge."
+        }
+    },
+    {
+        "id": "species_irrawaddy_dolphin",
+        "name": "Irrawaddy Dolphin (Orcaella brevirostris)",
+        "scientific_name": "Orcaella brevirostris",
+        "wiki_title": "Irrawaddy dolphin",
+        "biome": "Wetlands / Ramsar",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Chilika Brackish Lagoon & Riverine Cetaceans",
+        "protected_areas": "Chilika Lagoon (Odisha), Bhitarkanika & Sundarbans estuaries",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/23/Irrawaddy_dolphin_1.jpg",
+        "iucn_status": "Endangered",
+        "iucn_badge_color": "#dc2626",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I",
+        "karnataka_link": "Euryhaline oceanic-brackish dolphin inhabiting Chilika Lagoon alongside freshwater Gangetic dolphin conservation under Project Dolphin.",
+        "why_in_news": "Annual Chilika Lagoon cetacean census recording healthy calf recruitment and Montreux Record recovery.",
+        "quick_mcq": {
+            "q": "Unlike the strictly freshwater Gangetic Susu, the Endangered Irrawaddy Dolphin thrives primarily in brackish coastal lagoons such as:",
+            "options": [
+                "A) Wular Lake (J&K)",
+                "B) Chilika Lake (Odisha)",
+                "C) Sambhar Salt Lake (Rajasthan)",
+                "D) Tso Kar (Ladakh)"
+            ],
+            "ans": 1,
+            "exp": "Chilika Lagoon in Odisha supports the largest lagoon population of Irrawaddy dolphins in the world after natural sea-mouth restoration."
+        }
+    },
+    {
+        "id": "species_smooth_otter",
+        "name": "Smooth-Coated Otter (Lutrogale perspicillata)",
+        "scientific_name": "Lutrogale perspicillata",
+        "wiki_title": "Smooth-coated otter",
+        "biome": "Western Ghats",
+        "is_karnataka": True,
+        "pyq_tag": "KEA / UPSC Prelims · Tungabhadra Otter Reserve & Cauvery Ramsar",
+        "protected_areas": "Tungabhadra Otter Conservation Reserve (Ballari/Vijayanagara), Kabini & Ranganathittu (Karnataka)",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/14/Smooth-coated_otter_Lutrogale_perspicillata_Kabini.jpg",
+        "iucn_status": "Vulnerable",
+        "iucn_badge_color": "#d97706",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I",
+        "karnataka_link": "Karnataka hosts India's FIRST exclusive Otter Reserve — the 34 km Tungabhadra Otter Conservation Reserve — plus thriving packs along Kabini & Ranganathittu.",
+        "why_in_news": "Sand-mining & riverine corridor protection in Karnataka's Tungabhadra and Cauvery–Ranganathittu Ramsar stretches.",
+        "quick_mcq": {
+            "q": "India's FIRST dedicated Otter Conservation Reserve was notified in Karnataka along a 34-km stretch of which river?",
+            "options": [
+                "A) Tungabhadra River (Hampi–Mudlapura belt)",
+                "B) Narmada River (Jabalpur belt)",
+                "C) Luni River (Barmer belt)",
+                "D) Sutlej River (Harike belt)"
+            ],
+            "ans": 0,
+            "exp": "Karnataka declared the 34-km Tungabhadra Otter Conservation Reserve near Hampi (Vijayanagara/Ballari) to safeguard Smooth-coated & Small-clawed otters."
+        }
+    },
+    {
+        "id": "species_saltwater_crocodile",
+        "name": "Saltwater Crocodile (Crocodylus porosus)",
+        "scientific_name": "Crocodylus porosus",
+        "wiki_title": "Saltwater crocodile",
+        "biome": "Wetlands / Ramsar",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Bhitarkanika Mangroves & Project Crocodile 1975",
+        "protected_areas": "Bhitarkanika NP (Odisha), Sundarbans (WB), Andaman & Nicobar Islands",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/35/Saltwater_crocodile_Bhitarkanika.jpg",
+        "iucn_status": "Least Concern",
+        "iucn_badge_color": "#059669",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I/II",
+        "karnataka_link": "Largest living reptile; contrast coastal estuarine Saltwater Crocodile (Bhitarkanika) with Karnataka's freshwater Mugger (Ranganathittu).",
+        "why_in_news": "Golden Jubilee milestone of India's 1975 UNDP/FAO Crocodile Conservation Project at Bhitarkanika & conflict mitigation.",
+        "quick_mcq": {
+            "q": "India's iconic 1975 UNDP-assisted crocodile breeding success story (over 1,750 Saltwater Crocodiles today, including white leucistic morphs) centers on:",
+            "options": [
+                "A) Bhitarkanika National Park (Brahmani–Baitarani delta, Odisha)",
+                "B) Gir National Park (Gujarat)",
+                "C) Hemis National Park (Ladakh)",
+                "D) Silent Valley National Park (Kerala)"
+            ],
+            "ans": 0,
+            "exp": "Bhitarkanika Mangroves (Odisha) is India's premier estuarine sanctuary for Crocodylus porosus alongside Sundarbans and Andaman creeks."
+        }
+    },
+    {
+        "id": "species_sarus_crane",
+        "name": "Sarus Crane (Antigone antigone)",
+        "scientific_name": "Antigone antigone",
+        "wiki_title": "Sarus crane",
+        "biome": "Wetlands / Ramsar",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Keoladeo Ramsar & Tallest Flying Bird",
+        "protected_areas": "Keoladeo NP (Rajasthan), Etawah–Mainpuri wetlands (UP), Kheda–Anand (Gujarat)",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Sarus_Crane_%28Grus_antigone%29_at_Keoladeo.jpg",
+        "iucn_status": "Vulnerable",
+        "iucn_badge_color": "#d97706",
+        "wpa_schedule": "Schedule IV",
+        "cites": "Appendix II",
+        "karnataka_link": "World's tallest flying bird (~1.8 m); official State Bird of Uttar Pradesh dependent on shallow freshwater marshes & paddy mosaics.",
+        "why_in_news": "Paddy–wetland habitat retention and pesticide impact tracking across Indo-Gangetic Ramsar floodplains.",
+        "quick_mcq": {
+            "q": "Which Vulnerable wetland bird is the world's TALLEST flying bird (~1.8 m) and breeds inside Keoladeo Ghana & Gangetic floodplains?",
+            "options": [
+                "A) Great Indian Bustard",
+                "B) Sarus Crane (Antigone antigone)",
+                "C) Lesser Florican",
+                "D) Malabar Pied Hornbill"
+            ],
+            "ans": 1,
+            "exp": "The non-migratory Sarus Crane is the world's tallest flying bird, tightly bound to freshwater marshes and paddy wetlands in UP, Rajasthan & Gujarat."
+        }
+    },
+    {
+        "id": "species_black_necked_crane",
+        "name": "Black-necked Crane (Grus nigricollis)",
+        "scientific_name": "Grus nigricollis",
+        "wiki_title": "Black-necked crane",
+        "biome": "Himalayan",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Changthang High-Altitude Wetlands & Ladakh State Bird",
+        "protected_areas": "Tso Kar Ramsar Complex, Tso Moriri, Hanle & Sangti Valley (Arunachal winter)",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/63/Black-necked_crane_Tso_Kar.jpg",
+        "iucn_status": "Near Threatened",
+        "iucn_badge_color": "#0284c7",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I",
+        "karnataka_link": "State Bird of Ladakh UT; high-altitude alpine marsh specialist (>4,000 m) pairing summer Changthang nesting with Arunachal wintering.",
+        "why_in_news": "Ladakh Ramsar wetland buffer zoning at Startsapuk Tso / Tso Kar to shield nests from free-ranging dogs & unplanned tourism.",
+        "quick_mcq": {
+            "q": "The Black-necked Crane (Schedule I, State Bird of Ladakh UT) breeds in summer exclusively across high-altitude alpine wetlands above 4,000 m such as:",
+            "options": [
+                "A) Tso Kar & Tso Moriri (Changthang, Ladakh)",
+                "B) Ranganathittu (Mandya, Karnataka)",
+                "C) Pulicat Lagoon (AP–TN)",
+                "D) Kole Wetlands (Kerala)"
+            ],
+            "ans": 0,
+            "exp": "Grus nigricollis nests in Ladakh's Changthang plateau marshes (Tso Kar / Tso Moriri) and winters in Sangti & Zemithang valleys of Arunachal Pradesh."
+        }
+    },
+    {
+        "id": "species_indus_dolphin",
+        "name": "Indus River Dolphin (Platanista minor)",
+        "scientific_name": "Platanista minor",
+        "wiki_title": "Indus river dolphin",
+        "biome": "Wetlands / Ramsar",
+        "is_karnataka": False,
+        "pyq_tag": "UPSC Prelims · Harike Beas–Sutlej Confluence & State Aquatic Animal",
+        "protected_areas": "Beas Conservation Reserve & Harike Wetland (Punjab)",
+        "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/87/Indus_river_dolphin.jpg",
+        "iucn_status": "Endangered",
+        "iucn_badge_color": "#dc2626",
+        "wpa_schedule": "Schedule I",
+        "cites": "Appendix I",
+        "karnataka_link": "Distinct species from Gangetic Susu; India's tiny surviving relict Indus Dolphin ('Bhulan') pocket thrives in Punjab's Beas–Harike stretch.",
+        "why_in_news": "Punjab Beas–Harike river conservation survey and freshwater e-flow management for critically small Indian population.",
+        "quick_mcq": {
+            "q": "In India, the relict wild population of the Endangered Indus River Dolphin ('Bhulan') survives strictly inside which river–wetland corridor?",
+            "options": [
+                "A) Beas River & Harike Wetland (Punjab)",
+                "B) Chambal River (MP–UP)",
+                "C) Mahanadi River (Odisha)",
+                "D) Kabini River (Karnataka)"
+            ],
+            "ans": 0,
+            "exp": "Separated historically from the main Indus stem, India's surviving Platanista minor sub-population inhabits the Beas Conservation Reserve above Harike Barrage."
+        }
     }
 ]
 

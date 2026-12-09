@@ -132,12 +132,19 @@ PAYWALL_NOISE = [
     "get the latest cinema",
     "follow us on",
     "photo credit:",
+    "note: please take this",
+    "if not in print",
+    "pls take online",
+    "byline for online only",
+    "for online only",
 ]
 
 def clean_paywall_and_whitespace(text: str) -> str:
     """Removes paywall nag banners and collapses abnormal spacing safely."""
     if not text:
         return ""
+    text = re.sub(r"\(\s*note:\s*please take this[^)]*\)", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b[A-Za-z ]{0,24}\bbyline for online only\b[.!]?", " ", text, flags=re.IGNORECASE)
     for noise in PAYWALL_NOISE:
         text = re.sub(re.escape(noise) + r"[^\n.!?]*[.!?]?(?:\s*\n|$)?", " ", text, flags=re.IGNORECASE)
     # Fix missing spaces between lowercase+Uppercase from stripped HTML tags (e.g., HealthAyush -> Health. Ayush)

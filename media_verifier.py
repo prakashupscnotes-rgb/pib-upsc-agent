@@ -74,6 +74,12 @@ LOCAL_TO_CDN_MAP: Dict[str, str] = {
     "static/images/dam_tungabhadra.jpg": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/The_Tungabhadra_Dam_02.jpg/960px-The_Tungabhadra_Dam_02.jpg",
     "static/images/dam_linganamakki.jpg": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sharavathi_River_Karnataka_India.jpg/960px-Sharavathi_River_Karnataka_India.jpg",
     "static/images/dam_bhakra.jpg": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Bhakra_Dam_Aug_15_2008.JPG/960px-Bhakra_Dam_Aug_15_2008.JPG",
+    "static/species/bengal_tiger.jpg": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Walking_tiger_female.jpg",
+    "static/species/asian_elephant.jpg": "https://upload.wikimedia.org/wikipedia/commons/9/98/Elephas_maximus_%28Bandipur%29.jpg",
+    "static/species/snow_leopard.jpg": "https://upload.wikimedia.org/wikipedia/commons/a/a5/Irbis4.JPG",
+    "static/species/olive_ridley.jpg": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Olive_ridley_sea_turtle_nesting.jpg",
+    "static/species/great_indian_bustard.jpg": "https://upload.wikimedia.org/wikipedia/commons/f/fc/Ardeotis_nigriceps_at_Naliya.jpg",
+    "static/species/nilgiri_tahr.jpg": "https://upload.wikimedia.org/wikipedia/commons/9/92/Nilgiri_Tahr_Eravikulam.jpg",
 }
 
 DEFAULT_FALLBACK_ASSET = "static/images/parliament_polity.jpg"
@@ -394,6 +400,10 @@ def get_verified_category_image(t_lower: str, pillar: str = "", subject_group: s
         return "static/images/dam_linganamakki.jpg"
     if any(has_term(t_lower, k) for k in ["bhakra", "nangal", "sutlej"]):
         return "static/images/dam_bhakra.jpg"
+    if any(has_term(t_lower, k) for k in ["tiger", "tigers", "vandalur", "panthera tigris"]):
+        return "static/species/bengal_tiger.jpg"
+    if any(has_term(t_lower, k) for k in ["elephant", "elephants", "elephas"]):
+        return "static/species/asian_elephant.jpg"
     if any(has_term(t_lower, k) for k in ["naval", "navy", "maritime", "frigate", "warship", "submarine", "coast guard", "ezhimala"]):
         return CATEGORY_VERIFIED_IMAGES["naval"]
     if any(has_term(t_lower, k) for k in ["missile", "defence", "drdo", "army", "air force", "military", "crpf", "ammunition", "aerospace medicine"]):
@@ -412,7 +422,7 @@ def get_verified_category_image(t_lower: str, pillar: str = "", subject_group: s
         return CATEGORY_VERIFIED_IMAGES["karnataka"]
     if any(has_term(t_lower, k) for k in ["economy", "trade", "market access", "gdp", "tax", "gst", "cbic", "finance", "rbi", "corporate affairs"]):
         return CATEGORY_VERIFIED_IMAGES["economy"]
-    if any(has_term(t_lower, k) for k in ["environment", "wildlife", "forest", "tiger", "elephant", "biodiversity", "sanctuary"]):
+    if any(has_term(t_lower, k) for k in ["environment", "wildlife", "forest", "tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "crocodile", "crane", "biodiversity", "sanctuary", "national park", "tiger reserve", "biosphere", "ramsar", "wetland", "zoo", "vandalur", "poaching", "mangrove", "cyclone"]):
         return CATEGORY_VERIFIED_IMAGES["environment"]
     if any(has_term(t_lower, k) for k in ["international", "summit", "bilateral", "treaty", "iora", "united nations", "wto", "foreign ministers"]):
         return CATEGORY_VERIFIED_IMAGES["international"]

@@ -116,6 +116,15 @@ _TABLOID_ZERO_YIELD_PATTERNS = [
     "murder",
     "road mishap",
     "fatal crash",
+    "for maharashtra cm",
+    "ncp (sp)",
+    "elderly woman killed",
+    "rams autorickshaw",
+    "1,034 deaths in four years",
+    "morning classes?",
+    "vandalizing of his office",
+    "flout bank account norms",
+    "here are the big stories from",
 ]
 
 # Deterministic GS-aligned headline upgrades for long/noisy source titles
@@ -274,7 +283,11 @@ class UPSCNewsAgent:
 
     def _intelligent_upsc_summarizer(self, title: str, ministry: str, content: str) -> Dict[str, Any]:
         """Deterministic high-yield UPSC/KEA classification, headline rewrite, Prelims Trap & Mains Fodder."""
-        text = f"{title} {ministry} {content}".lower()
+        clean_raw = re.sub(r"\(\s*note:\s*please take this[^)]*\)", " ", content or "", flags=re.I)
+        clean_raw = re.sub(r"\b[A-Za-z ]{0,24}\bbyline for online only\b", " ", clean_raw, flags=re.I)
+        orig_text = f"{title} {ministry} {clean_raw}"
+        text = orig_text.lower()
+        title_min_lead = f"{title} {ministry} {clean_raw[:220]}".lower()
         bad, reason = is_low_yield_tabloid(title, content)
         if bad:
             return {
@@ -294,8 +307,8 @@ class UPSCNewsAgent:
         main_pillar = "National"
         sub_topic = "Polity"
 
-        # 1. Karnataka State Specific News (KEA High-Yield)
-        if self._has_keyword(text, ["karnataka", "bengaluru", "bangalore", "mysuru", "belagavi", "dharwad", "mandya", "kpsc", "kea"]):
+        # 1. Karnataka State Specific News (KEA High-Yield) — match title, ministry, or opening lead only
+        if self._has_keyword(title_min_lead, ["karnataka", "bengaluru", "bangalore", "mysuru", "belagavi", "dharwad", "mandya", "kalaburagi", "hubballi", "mangaluru", "shivamogga", "kpsc", "kea"]):
             main_pillar = "Karnataka"
             if self._has_keyword(text, ["act", "bill", "amendment", "legislation"]):
                 sub_topic = "Acts (2026)"
@@ -311,8 +324,19 @@ class UPSCNewsAgent:
                 sub_topic = "Programmes & Campaigns"
             gs_paper = "GS-2"
             subject_group = "Polity & Governance"
+            if self._has_keyword(title_min_lead, ["tiger", "tigers", "elephant", "elephants", "wildlife", "forest", "sanctuary", "biosphere", "ramsar", "river", "cauvery", "kabini", "environment"]):
+                gs_paper = "GS-3"
+                subject_group = "Environment & Agriculture"
+                sub_topic = "Environment"
 
-        # 2. Core Constitutional Polity & Census/Parliament
+        # 2a. Explicit Wildlife, Protected Areas & Biodiversity Lead Override (before passing Court/Polity matches)
+        elif self._has_keyword(title_min_lead, ["tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "olive ridley", "crocodile", "sarus", "hornbill", "vulture", "wildlife", "tiger reserve", "national park", "biosphere reserve", "ramsar", "wetland", "vandalur", "zoological park", "poaching"]):
+            main_pillar = "National"
+            gs_paper = "GS-3"
+            subject_group = "Environment & Agriculture"
+            sub_topic = "Environment"
+
+        # 2b. Core Constitutional Polity & Census/Parliament
         elif self._has_keyword(text, ["delimitation", "constituency", "constituencies", "constitution", "132nd amendment", "women's reservation", "lok sabha", "rajya sabha", "supreme court", "high court", "election commission", "census 2027"]):
             main_pillar = "National"
             gs_paper = "GS-2"
@@ -330,12 +354,19 @@ class UPSCNewsAgent:
                 subject_group = "Science & Technology"
                 sub_topic = "Science & Tech"
 
-        # 4. International Relations & Multilateral Agencies
-        elif self._has_keyword(text, ["iora", "bilateral", "treaty", "foreign ministers", "summit", "ambassador", "multilateral", "un", "undp", "unaids", "asean", "g20", "quad", "brics", "diplomatic", "mahasagar", "wto", "who", "imf", "world bank"]):
+        # 4a. Heritage & Culture Lead Override (prevents domestic heritage UNESCO mentions from hijacking into World Affairs)
+        elif self._has_keyword(title_min_lead, ["havelis", "haveli", "heritage", "monument", "archaeological", "classical language", "tamil sangam", "kashi"]) and not self._has_keyword(title_min_lead, ["treaty", "bilateral", "summit", "iora", "united nations", "foreign ministers"]):
+            main_pillar = "National"
+            gs_paper = "GS-1"
+            subject_group = "Art & Culture"
+            sub_topic = "History & Culture"
+
+        # 4b. International Relations & Multilateral Agencies (case-sensitive acronyms for UN/WHO/WTO/IMF)
+        elif self._has_keyword(text, ["iora", "bilateral", "treaty", "foreign ministers", "summit", "ambassador", "multilateral", "asean", "quad", "brics", "diplomatic", "mahasagar", "world bank"]) or re.search(r"\b(?:WHO|UN|UNDP|UNAIDS|UNESCO|UNICEF|WTO|IMF|IORA|ASEAN|BRICS|BIMSTEC|SCO|QUAD|G20|NATO|FATF|UNSC|UNGA)\b", orig_text):
             main_pillar = "International"
             if self._has_keyword(text, ["g20", "quad", "brics", "iora", "asean", "sco", "bimstec", "grouping"]):
                 sub_topic = "I. Groupings"
-            elif self._has_keyword(text, ["un", "undp", "unaids", "wto", "who", "imf", "world bank", "unesco", "unicef"]):
+            elif self._has_keyword(text, ["world bank", "united nations"]) or re.search(r"\b(?:UN|UNDP|UNAIDS|WTO|WHO|IMF|UNESCO|UNICEF)\b", orig_text):
                 sub_topic = "I. Organisations"
             elif self._has_keyword(text, ["summit", "conference", "council of ministers", "convention"]):
                 sub_topic = "I. Summit"
@@ -348,11 +379,12 @@ class UPSCNewsAgent:
         elif self._has_keyword(text, ["asset monetisation", "cpse", "gdp", "rbi", "inflation", "railways", "highway", "port", "trade", "tax", "gst", "logistics", "msme", "banking", "finance", "millets", "icar"]):
             main_pillar = "National"
             gs_paper = "GS-3"
-            subject_group = "Environment & Agriculture" if self._has_keyword(text, ["millets", "icar", "agriculture", "farmer", "crop"]) else "Economy & Infrastructure"
+            is_agri_lead = self._has_keyword(title_min_lead, ["millets", "icar", "agriculture", "farmer", "farmers", "crop", "crops"]) and not self._has_keyword(title_min_lead, ["gdp", "rbi", "inflation", "monetary", "mpc", "bank"])
+            subject_group = "Environment & Agriculture" if is_agri_lead else "Economy & Infrastructure"
             sub_topic = "Economy"
 
         # 6. Environment & Wildlife (GS-3)
-        elif self._has_keyword(text, ["environment", "climate", "forest", "wildlife", "pollution", "biodiversity", "renewable", "solar"]):
+        elif self._has_keyword(text, ["environment", "climate", "forest", "wildlife", "pollution", "biodiversity", "renewable", "solar", "tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "turtle", "crocodile", "crane", "hornbill", "vulture", "sanctuary", "national park", "tiger reserve", "biosphere", "ramsar", "wetland", "zoo", "vandalur", "poaching", "mangrove", "coral", "cyclone", "afforestation", "conservation"]):
             main_pillar = "National"
             gs_paper = "GS-3"
             subject_group = "Environment & Agriculture"
@@ -437,7 +469,11 @@ class UPSCNewsAgent:
 
         # 3 crisp bolded Prelims Trap facts + Static Linkage
         prelims_bullets = [f"• **Nodal Authority:** {clean_ministry}"]
-        numbers = re.findall(r"(?:Rs\.?|₹|\$)\s*[\d,.]+(?:\s*(?:Lakh|Crore|Billion|Million))?|\d+(?:\.\d+)?%", clean_content, re.I)
+        numbers = re.findall(
+            r"(?:\b(?:Rs\.?|INR)\s*|₹|\$)\d[\d,]*(?:\.\d+)?(?:\s*(?:Lakh|Crore|Billion|Million))?|\b\d+(?:\.\d+)?%",
+            clean_content,
+            re.I,
+        )
         if numbers:
             prelims_bullets.append(f"• **Key Benchmark:** {numbers[0]} cited in official policy metrics.")
 
@@ -727,7 +763,7 @@ _CA_STATIC_RECALL_RULES = [
         "• **Prelims Trap:** RBI targets **CPI-Combined** (published by NSO), NOT WPI!",
     ),
     (
-        re.compile(r"beml|drdo|missile|defence|mine|submarine|frigate|mrsam|agni|brahmos|tejas", re.I),
+        re.compile(r"\b(?:beml|drdo|missile|defence|landmine|naval mine|submarine|frigate|mrsam|agni|brahmos|tejas)\b", re.I),
         "Sci-Tech & Defence",
         "Defence Indigenisation (DAP), DPSUs & DRDO Frameworks",
         [
@@ -741,7 +777,7 @@ _CA_STATIC_RECALL_RULES = [
         "• **iDEX & SRIJAN Portal:** Funding MSMEs/startups & tracking import-substitution items.",
     ),
     (
-        re.compile(r"\bisro\b|space|satellite|gaganyaan|aditya|chandrayaan|polarimeter|atomic|nuclear|criticality|reactor", re.I),
+        re.compile(r"\b(?:isro|space|satellite|gaganyaan|aditya|chandrayaan|polarimeter|atomic|nuclear|criticality|reactor)\b", re.I),
         "Sci-Tech & Defence",
         "India's Space Architecture & 3-Stage Nuclear Programme",
         [
@@ -754,7 +790,7 @@ _CA_STATIC_RECALL_RULES = [
         "• **Criticality:** Sustained steady-state nuclear fission chain reaction (`k = 1`).",
     ),
     (
-        re.compile(r"\bnia\b|terror|uapa|kashmir|border|security|enforcement|fugitive", re.I),
+        re.compile(r"\b(?:nia|uapa|kashmir|insurgency|extremism|border security|terrorist|terrorism|fugitive)\b", re.I),
         "Polity & Acts",
         "Internal Security Architecture: NIA Act, UAPA & Federal Policing",
         [
@@ -767,7 +803,7 @@ _CA_STATIC_RECALL_RULES = [
         "• **UAPA (Unlawful Activities Prevention Act, 1967; 2019 Amendment):** Allows designating *individuals* as terrorists (Section 35); Seventh Schedule places Police/Public Order in **State List** (Entry 1/2).",
     ),
     (
-        re.compile(r"karnataka|belagavi|mysuru|bengaluru|shivakumar|siddaramaiah|ops|pension|kpsc|kea", re.I),
+        re.compile(r"\b(?:karnataka|belagavi|mysuru|bengaluru|shivakumar|siddaramaiah|ops|pension|kpsc|kea)\b", re.I),
         "Karnataka KEA",
         "Karnataka Constitutional Provisions, Art. 371-J & OPS/NPS Framework",
         [
@@ -793,7 +829,7 @@ _CA_STATIC_RECALL_RULES = [
         "• **Protected Areas:** National Park boundaries cannot be altered without **NBWL** recommendation; **Wetlands (Conservation & Management) Rules, 2017** issued under **Environment (Protection) Act, 1986**.",
     ),
     (
-        re.compile(r"trade|ustr|bta|bilateral|iora|united nations|unaids|wto|summit|foreign|china|pakistan|usa", re.I),
+        re.compile(r"\b(?:trade|ustr|bta|bilateral|iora|united nations|unaids|wto|summit|foreign|china|pakistan|usa)\b", re.I),
         "IR & Culture",
         "India's Bilateral Trade Agreements (FTAs/BTAs), WTO & Multilateral Blocs",
         [
@@ -806,7 +842,7 @@ _CA_STATIC_RECALL_RULES = [
         "• **EFTA TEPA (2024):** First FTA linking **$100 Billion FDI & 1M jobs commitment** alongside tariff phase-outs.",
     ),
     (
-        re.compile(r"census|bhashini|tamil|cict|classical language|aiims|health|cancer|life certificate|msme|steel|csr", re.I),
+        re.compile(r"\b(?:census|bhashini|tamil|cict|classical language|aiims|health|cancer|life certificate|msme|steel|csr)\b", re.I),
         "Polity & Acts",
         "Census 2027, Classical Languages (Schedule VIII), CSR Sec 135 & MSME",
         [
@@ -818,6 +854,32 @@ _CA_STATIC_RECALL_RULES = [
         "• **Languages:** **22 languages in 8th Schedule**; **11 Classical Languages** (Tamil 2004 first ... + Marathi, Pali, Prakrit, Assamese, Bengali added 2024).\n"
         "• **CSR (Companies Act, 2013 Sec 135):** Companies with Net Worth >= ₹500 Cr OR Turnover >= ₹1,000 Cr OR Net Profit >= ₹5 Cr must spend **>= 2% of average 3-year net profits**.\n"
         "• **MSME Composite Criteria:** Micro <=₹1 Cr inv / ₹5 Cr turnover; Small <=₹10 Cr / ₹50 Cr; Medium <=₹50 Cr / ₹250 Cr.",
+    ),
+    (
+        re.compile(r"\b(?:gig|platform worker|e-shram|social security|epfo|esic|unorganised worker|minimum wage|labour code)\b", re.I),
+        "Polity & Acts",
+        "Code on Social Security 2020, e-SHRAM & Gig/Platform Workers",
+        [
+            "How does the Code on Social Security, 2020 legally define 'Gig Worker' vs 'Platform Worker'?",
+            "Which Central Ministry operates the e-SHRAM (NDUW) portal and EPFO/ESIC?",
+            "How many Central Labour Laws were subsumed into India's 4 Labour Codes?",
+        ],
+        "• **4 Labour Codes (2019–20):** Subsumed **29 Central labour laws** into Wages, Industrial Relations, **Code on Social Security (2020)**, and Occupational Safety (OSH).\n"
+        "• **First Legal Recognition of Gig Workers:** Code on Social Security Sec 2(35)/(60) defines Gig & Platform workers outside traditional employer–employee ties; aggregators contribute **1–2% of annual turnover** (capped at 5% of payouts) to a Social Security Fund.\n"
+        "• **e-SHRAM (MoL&E):** National Database of Unorganised Workers (16–59 yrs, Aadhaar-seeded 12-digit UAN) integrating PM-SYM & One Nation One Ration benefits.",
+    ),
+    (
+        re.compile(r"\b(?:airport|aviation|udan|dgca|greenfield|cyclone|imd|ndma|sdrf|disaster)\b", re.I),
+        "Environment & Geo",
+        "UDAN (RCS), AAI Airports & Disaster Management Act 2005",
+        [
+            "Which statutory body regulates Civil Aviation safety vs Airport infrastructure, and how is UDAN Viability Gap Funding (VGF) shared?",
+            "Who chairs the National Disaster Management Authority (NDMA) vs NEC under the DM Act, 2005?",
+            "Distinguish NDRF/NDRM vs State Disaster Response Fund (SDRF) Finance Commission sharing ratios.",
+        ],
+        "• **Civil Aviation:** **DGCA** (statutory safety regulator under Aircraft Act/Bharatiya Vayuyan Adhiniyam 2024); **AAI** (Airports Authority of India Act, 1994) manages CNS-ATM; **UDAN (RCS)** revives unserved/underserved airstrips via VGF shared by Centre & States (80:20, 90:10 NE/Hilly).\n"
+        "• **DM Act, 2005:** **NDMA** is chaired ex-officio by the **Prime Minister**; **SDMA** by the **Chief Minister**; **DDMA** by **District Collector**.\n"
+        "• **15th/16th FC Financing:** SDRF cost-sharing is **75:25** (General States) and **90:10** (NE & Himalayan States).",
     ),
 ]
 

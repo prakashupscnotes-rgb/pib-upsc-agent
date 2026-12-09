@@ -107,6 +107,24 @@ def _clean_source_short(source_name: str) -> str:
     return s
 
 
+def _fmt_card_html(txt: str) -> str:
+    """Escapes card text safely for HTML while rendering **bold** and *italic* markdown markers."""
+    safe = html.escape(str(txt or ""))
+    safe = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", safe)
+    safe = re.sub(r"\*(.+?)\*", r"<i>\1</i>", safe)
+    return safe
+
+
+def _embed_html(markup: str, height: int = 1, hidden: bool = False):
+    """Uses Streamlit 1.56+ st.iframe when available to avoid st.components.v1.html deprecation warnings."""
+    if hidden:
+        st.markdown('<span class="hidden-bridge-anchor"></span>', unsafe_allow_html=True)
+    if hasattr(st, "iframe"):
+        st.iframe(markup, width="stretch", height=max(1, int(height)))
+    else:
+        st.components.v1.html(markup, height=0 if hidden else int(height), scrolling=False)
+
+
 # Initialize SQLite & Live Habit State
 database.init_db()
 habit_state = database.get_daily_habit_state()
@@ -671,7 +689,7 @@ st.markdown(f"""
             max-width: 100% !important;
             flex-wrap: wrap !important;
         }}
-        iframe {{
+        iframe:not([height="1"]):not([height="0"]) {{
             height: 530px !important;
             min-height: 480px !important;
         }}
@@ -682,6 +700,28 @@ st.markdown(f"""
             height: clamp(470px, 71dvh, 580px) !important;
             min-height: 460px !important;
         }}
+    }}
+    div.stElementContainer:has(.hidden-bridge-anchor),
+    div[data-testid="stLayoutWrapper"]:has(.hidden-bridge-anchor),
+    div.stElementContainer:has(.hidden-bridge-anchor) + div,
+    div.stElementContainer:has(.hidden-bridge-anchor) + div[data-testid="stLayoutWrapper"],
+    div[data-testid="stLayoutWrapper"]:has(.hidden-bridge-anchor) + div,
+    div[data-testid="stLayoutWrapper"]:has(.hidden-bridge-anchor) + div[data-testid="stLayoutWrapper"],
+    div.stElementContainer:has(.hidden-bridge-anchor) + div iframe,
+    div[data-testid="stLayoutWrapper"]:has(.hidden-bridge-anchor) + div iframe,
+    iframe[height="1"],
+    iframe[height="0"] {{
+        position: fixed !important;
+        left: -9999px !important;
+        width: 1px !important;
+        height: 1px !important;
+        min-height: 1px !important;
+        max-height: 1px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        opacity: 0 !important;
+        border: 0 !important;
+        pointer-events: none !important;
     }}
 </style>
 """, unsafe_allow_html=True)
@@ -735,14 +775,15 @@ if "open_recall_answers" not in st.session_state:
 
 active_tab = st.session_state["active_nav_tab"]
 st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
-st.components.v1.html(thematic_assets.get_click_feedback_bridge_html(active_tab), height=0)
+_embed_html(thematic_assets.get_click_feedback_bridge_html(active_tab), height=1, hidden=True)
 
 # Responsive Full-Screen / Mobile-Ratio Launch Video Overlay (plays once per page load / F5 / replay)
 if not st.session_state.get("_intro_dispatched"):
     st.session_state["_intro_dispatched"] = True
-    st.components.v1.html(
+    _embed_html(
         thematic_assets.get_launch_intro_overlay_html(st.session_state.get("_intro_replay_nonce", "")),
-        height=0,
+        height=1,
+        hidden=True,
     )
 
 # =========================================================================
@@ -767,19 +808,19 @@ with hdr_brand:
     </div>
     """, unsafe_allow_html=True)
 with hdr_vault:
-    if st.button(f"🔖 Vault ({len(vault_ids)})", key="hdr_vault_btn", type="primary" if active_tab == "🔖 GS Vault" else "secondary", use_container_width=True):
+    if st.button(f"🔖 Vault ({len(vault_ids)})", key="hdr_vault_btn", type="primary" if active_tab == "🔖 GS Vault" else "secondary", width="stretch"):
         st.session_state["shorts_mode"] = False
         st.session_state["active_nav_tab"] = "🔖 GS Vault"
         st.session_state["active_tab"] = "🔖 GS Vault"
         st.rerun()
 with hdr_ops:
-    if st.button("🛡️ Ops", key="hdr_ops_btn", type="primary" if active_tab == "🛡️ Overhead Flow Path" else "secondary", use_container_width=True):
+    if st.button("🛡️ Ops", key="hdr_ops_btn", type="primary" if active_tab == "🛡️ Overhead Flow Path" else "secondary", width="stretch"):
         st.session_state["shorts_mode"] = False
         st.session_state["active_nav_tab"] = "🛡️ Overhead Flow Path"
         st.session_state["active_tab"] = "🛡️ Overhead Flow Path"
         st.rerun()
 with hdr_shorts:
-    if st.button("✖ Exit Shorts" if st.session_state["shorts_mode"] else "🎬 Shorts", key="hdr_shorts_btn", type="primary" if st.session_state["shorts_mode"] else "secondary", use_container_width=True):
+    if st.button("✖ Exit Shorts" if st.session_state["shorts_mode"] else "🎬 Shorts", key="hdr_shorts_btn", type="primary" if st.session_state["shorts_mode"] else "secondary", width="stretch"):
         st.session_state["shorts_mode"] = not st.session_state["shorts_mode"]
         st.rerun()
 with hdr_yt:
@@ -791,12 +832,12 @@ with hdr_yt:
 st.sidebar.markdown(f"### 🦅 {portal_content.CHANNEL_NAME}")
 st.sidebar.caption(f"{portal_content.CHANNEL_HANDLE} • Advanced Wire Controls")
 
-if st.sidebar.button("🎬 Replay Launch Intro", use_container_width=True):
+if st.sidebar.button("🎬 Replay Launch Intro", width="stretch"):
     st.session_state["_intro_replay_nonce"] = f"r_{int(time.time() * 1000)}"
     st.session_state["_intro_dispatched"] = False
     st.rerun()
 
-if st.sidebar.button("🔄 Fetch Latest News Now", use_container_width=True):
+if st.sidebar.button("🔄 Fetch Latest News Now", width="stretch"):
     with st.spinner("Scanning PIB, PM India, The Hindu, Express & Karnataka..."):
         try:
             import main
@@ -827,13 +868,13 @@ active_date_query = None if date_choice == "All Dates" else date_choice
 
 search_term = st.sidebar.text_input("🔍 Keyword / Scheme", placeholder="e.g. Delimitation, RAPP, KKRDB...", key="filter_search")
 
-if st.sidebar.button("🧹 Reset Filters", use_container_width=True):
+if st.sidebar.button("🧹 Reset Filters", width="stretch"):
     st.session_state["filter_source"] = "All Sources"
     st.session_state["filter_date"] = "All Dates"
     st.session_state["filter_search"] = ""
     st.rerun()
 
-if st.sidebar.button("🧼 Clean DB Duplicates", use_container_width=True):
+if st.sidebar.button("🧼 Clean DB Duplicates", width="stretch"):
     removed = database.deduplicate_all()
     st.sidebar.info(f"Removed {removed} duplicate row(s).")
     if removed > 0:
@@ -1147,7 +1188,7 @@ def _render_shorts_explainer_studio():
     </body>
     </html>"""
     st.markdown('<span class="shorts-frame-anchor"></span>', unsafe_allow_html=True)
-    st.components.v1.html(shorts_html, height=620, scrolling=False)
+    _embed_html(shorts_html, height=620)
 
 
 if st.session_state["shorts_mode"]:
@@ -1163,7 +1204,7 @@ tab_cols = st.columns(len(CORE_TABS))
 for idx, (tab_key, _, label, *_rest) in enumerate(CORE_TABS):
     with tab_cols[idx]:
         is_active = active_tab == tab_key
-        if st.button(label, key=f"nav_tab_{idx}", type="primary" if is_active else "secondary", use_container_width=True):
+        if st.button(label, key=f"nav_tab_{idx}", type="primary" if is_active else "secondary", width="stretch"):
             st.session_state["active_nav_tab"] = tab_key
             st.session_state["active_tab"] = tab_key
             st.rerun()
@@ -1328,13 +1369,13 @@ def _render_five_slide_briefing(slides: list, heading: str, state_key: str):
         """, unsafe_allow_html=True)
         nav_p, nav_mid, nav_n = st.columns([1, 1.4, 1])
         with nav_p:
-            if st.button("◀ Prev", key=f"prev_{state_key}", use_container_width=True):
+            if st.button("◀ Prev", key=f"prev_{state_key}", width="stretch"):
                 st.session_state[idx_key] = (cur_idx - 1) % total
                 st.rerun()
         with nav_mid:
             st.caption(f"Slide **{cur_idx + 1} / {total}**")
         with nav_n:
-            if st.button("Next ▶", key=f"next_{state_key}", use_container_width=True, type="primary"):
+            if st.button("Next ▶", key=f"next_{state_key}", width="stretch", type="primary"):
                 st.session_state[idx_key] = (cur_idx + 1) % total
                 st.rerun()
 
@@ -1402,9 +1443,9 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
             col_img, col_body = st.columns([1.0, 3.1])
             with col_img:
                 try:
-                    st.image(img_url, use_container_width=True)
+                    st.image(img_url, width="stretch")
                 except Exception:
-                    st.image(media_verifier.ensure_https_image(""), use_container_width=True)
+                    st.image(media_verifier.ensure_https_image(""), width="stretch")
 
             with col_body:
                 st.markdown(f"""
@@ -1429,7 +1470,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                 is_saved = pid in vault_ids
                 b1, b2, b3 = st.columns(3)
                 with b1:
-                    if st.button("⚡ Prelims Trap", key=f"pt_{pid}_{idx}", use_container_width=True):
+                    if st.button("⚡ Prelims Trap", key=f"pt_{pid}_{idx}", width="stretch"):
                         if pid in st.session_state["open_traps"]:
                             st.session_state["open_traps"].remove(pid)
                         else:
@@ -1437,7 +1478,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                         database.record_mastered_item(pid)
                         st.rerun()
                 with b2:
-                    if st.button("✍️ Mains Fodder", key=f"mf_{pid}_{idx}", use_container_width=True):
+                    if st.button("✍️ Mains Fodder", key=f"mf_{pid}_{idx}", width="stretch"):
                         if pid in st.session_state["open_fodder"]:
                             st.session_state["open_fodder"].remove(pid)
                         else:
@@ -1446,7 +1487,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                         st.rerun()
                 with b3:
                     is_full_open = pid in st.session_state["open_full_news"]
-                    if st.button("📖 Hide Full News" if is_full_open else "📰 Full News", key=f"fn_{pid}_{idx}", use_container_width=True):
+                    if st.button("📖 Hide Full News" if is_full_open else "📰 Full News", key=f"fn_{pid}_{idx}", width="stretch"):
                         if is_full_open:
                             st.session_state["open_full_news"].remove(pid)
                         else:
@@ -1457,12 +1498,12 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                 b4, b5 = st.columns(2)
                 with b4:
                     sv_label = "✅ Saved in Vault" if is_saved else "🔖 Save to GS Vault"
-                    if st.button(sv_label, key=f"sv_{pid}_{idx}", type="primary" if is_saved else "secondary", use_container_width=True):
+                    if st.button(sv_label, key=f"sv_{pid}_{idx}", type="primary" if is_saved else "secondary", width="stretch"):
                         database.toggle_vault_item(pid)
                         database.record_mastered_item(pid)
                         st.rerun()
                 with b5:
-                    st.link_button("🔗 Read Original News ↗", safe_link, use_container_width=True)
+                    st.link_button("🔗 Read Original News ↗", safe_link, width="stretch")
 
                 if pid in st.session_state["open_full_news"]:
                     paras_html = "<br/><br/>".join(
@@ -1480,8 +1521,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                     """, unsafe_allow_html=True)
 
                 if pid in st.session_state["open_traps"]:
-                    facts_html = "<br/>".join([line.strip() for line in prelims.splitlines() if line.strip()])
-                    facts_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", facts_html)
+                    facts_html = "<br/>".join(_fmt_card_html(line.strip()) for line in prelims.splitlines() if line.strip())
                     st.markdown(f"""
                     <div class="trap-box">
                         <b>⚡ Prelims Trap &amp; Static Linkage:</b><br/>{facts_html}<br/>
@@ -1515,7 +1555,7 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
     """, unsafe_allow_html=True)
 
     if len(unique_articles) > batch_cap:
-        if st.button("📚 Show Full Archive Dispatches" if not show_archive else "🔽 Focus Back on Top 12 Quota", use_container_width=True):
+        if st.button("📚 Show Full Archive Dispatches" if not show_archive else "🔽 Focus Back on Top 12 Quota", width="stretch"):
             st.session_state["show_full_archive"] = not show_archive
             st.rerun()
 
@@ -1599,17 +1639,17 @@ elif active_tab == "🚀 Sci & Tech":
                     _render_hd_photo_box(hd_url, f"{item['name']} · {item['category']}")
                     st.markdown(f"""
                     <div class="species-card" style="border-top-color:{item['badge_color']};">
-                        <div style="font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;">{html.escape(item['designation'])}</div>
+                        <div style="font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;">{_fmt_card_html(item['designation'])}</div>
                         <span class="src-badge" style="background:{item['badge_color']};color:#fff;">{html.escape(item['specs_badge'])}</span>
                         <span class="pyq-badge">📜 {html.escape(item['pyq_tag'])}</span>
-                        <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>⚙️ Weapon / Mission Speciality:</b> {html.escape(item['speciality'])}</p>
-                        <p style="font-size:0.86rem;margin:0;color:#0f766e;"><b>🛡️ Strategic & Exam Significance:</b> {html.escape(item['strategic_role'])}</p>
+                        <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>⚙️ Weapon / Mission Speciality:</b> {_fmt_card_html(item['speciality'])}</p>
+                        <p style="font-size:0.86rem;margin:0;color:#0f766e;"><b>🛡️ Strategic &amp; Exam Significance:</b> {_fmt_card_html(item['strategic_role'])}</p>
                     </div>
                     """, unsafe_allow_html=True)
 
                     da1, da2, da3 = st.columns(3)
                     with da1:
-                        if st.button("🔍 View Full HD", key=f"zoom_def_{did}_{i}", use_container_width=True):
+                        if st.button("🔍 View Full HD", key=f"zoom_def_{did}_{i}", width="stretch"):
                             st.session_state["st_hd_modal"] = {
                                 "url": hd_url,
                                 "title": item["name"],
@@ -1617,7 +1657,7 @@ elif active_tab == "🚀 Sci & Tech":
                             }
                             st.rerun()
                     with da2:
-                        if st.button("✅ Saved in Vault" if is_saved_st else "🔖 + Vault", key=f"def_vlt_{did}_{i}", type="primary" if is_saved_st else "secondary", use_container_width=True):
+                        if st.button("✅ Saved in Vault" if is_saved_st else "🔖 + Vault", key=f"def_vlt_{did}_{i}", type="primary" if is_saved_st else "secondary", width="stretch"):
                             database.toggle_vault_item(did, custom_card={
                                 "pib_id": did,
                                 "title": f"{item['name']} ({item['category']})",
@@ -1632,7 +1672,7 @@ elif active_tab == "🚀 Sci & Tech":
                             database.record_mastered_item(did)
                             st.rerun()
                     with da3:
-                        if st.button("⚡ Quick MCQ", key=f"def_mcq_{did}_{i}", use_container_width=True):
+                        if st.button("⚡ Quick MCQ", key=f"def_mcq_{did}_{i}", width="stretch"):
                             if did in st.session_state["open_st_mcqs"]:
                                 st.session_state["open_st_mcqs"].remove(did)
                             else:
@@ -1675,7 +1715,7 @@ elif active_tab == "🐾 Wildlife":
 
     # 1. Animated Forest Habitat HTML/CSS/SVG Scene (Biome Switcher, Karnataka Layer, + Vault, Quick MCQ, Auto-Slide)
     habitat_html = wildlife_habitat.render_animated_wildlife_habitat_html()
-    st.components.v1.html(habitat_html, height=530, scrolling=False)
+    _embed_html(habitat_html, height=530)
 
     # 2. HD Lightbox Modal
     _render_hd_lightbox("wildlife_hd_modal")
@@ -1697,6 +1737,7 @@ elif active_tab == "🐾 Wildlife":
         if (biome_pick in (None, "All Biomes") or sp.get("biome") == biome_pick)
         and (not ka_prot_only or sp.get("is_karnataka", False))
     ]
+    st.caption(f"Showing **{len(filtered_species)}** of **{len(portal_content.SPECIES_IN_NEWS)}** Verified IUCN / WPA 1972 Conservation Profiles · Live wildlife news dispatches appear below.")
 
     sp_cols = st.columns(2)
     for i, sp in enumerate(filtered_species):
@@ -1712,14 +1753,14 @@ elif active_tab == "🐾 Wildlife":
                     <span class="src-badge" style="background:{sp['iucn_badge_color']};color:#fff;">IUCN: {sp['iucn_status']}</span>
                     <span class="gs-badge">WPA: {sp['wpa_schedule']}</span>
                     <span class="pyq-badge">📜 {html.escape(sp.get('pyq_tag','UPSC Focus'))}</span>
-                    <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>🛡️ Protected Areas:</b> {html.escape(sp.get('protected_areas', sp['karnataka_link']))}</p>
-                    <p style="font-size:0.86rem;margin:0;color:#065f46;"><b>🎯 Why in News:</b> {html.escape(sp['why_in_news'])}</p>
+                    <p style="font-size:0.86rem;margin:7px 0 3px 0;color:#1e293b;"><b>🛡️ Protected Areas:</b> {_fmt_card_html(sp.get('protected_areas', sp['karnataka_link']))}</p>
+                    <p style="font-size:0.86rem;margin:0;color:#065f46;"><b>🎯 Why in News:</b> {_fmt_card_html(sp['why_in_news'])}</p>
                 </div>
                 """, unsafe_allow_html=True)
 
                 act1, act2, act3 = st.columns(3)
                 with act1:
-                    if st.button("🔍 View Full HD Photo", key=f"zoom_sp_{sid}_{i}", use_container_width=True):
+                    if st.button("🔍 View Full HD Photo", key=f"zoom_sp_{sid}_{i}", width="stretch"):
                         st.session_state["wildlife_hd_modal"] = {
                             "url": hd_url,
                             "title": sp["name"],
@@ -1727,7 +1768,7 @@ elif active_tab == "🐾 Wildlife":
                         }
                         st.rerun()
                 with act2:
-                    if st.button("✅ Saved in Vault" if is_saved_sp else "🔖 + Vault", key=f"sp_vlt_{sid}_{i}", type="primary" if is_saved_sp else "secondary", use_container_width=True):
+                    if st.button("✅ Saved in Vault" if is_saved_sp else "🔖 + Vault", key=f"sp_vlt_{sid}_{i}", type="primary" if is_saved_sp else "secondary", width="stretch"):
                         database.toggle_vault_item(sid, custom_card={
                             "pib_id": sid,
                             "title": f"{sp['name']} ({sp['iucn_status']} · {sp['wpa_schedule']})",
@@ -1742,7 +1783,7 @@ elif active_tab == "🐾 Wildlife":
                         database.record_mastered_item(sid)
                         st.rerun()
                 with act3:
-                    if st.button("⚡ Quick MCQ", key=f"sp_mcq_{sid}_{i}", use_container_width=True):
+                    if st.button("⚡ Quick MCQ", key=f"sp_mcq_{sid}_{i}", width="stretch"):
                         if sid in st.session_state["open_wildlife_mcqs"]:
                             st.session_state["open_wildlife_mcqs"].remove(sid)
                         else:
@@ -1751,6 +1792,28 @@ elif active_tab == "🐾 Wildlife":
 
                 if sid in st.session_state["open_wildlife_mcqs"] and sp.get("quick_mcq"):
                     _render_popup_mcq_block(sp["quick_mcq"], f"sp_{sid}_{i}", sp["name"])
+
+    st.markdown("<hr style='margin: 18px 0; border: none; border-top: 2px dashed #6ee7b7;'>", unsafe_allow_html=True)
+    st.markdown("### 📰 Live Wildlife, Conservation & Species Dispatches (GS-3)")
+    _wild_arts_raw = database.get_recent_articles(
+        limit=80,
+        search_query=search_term if search_term.strip() else None,
+        date_filter=active_date_query,
+        source_filter=active_source_query,
+    )
+    _wild_kw = re.compile(
+        r"\b(?:wildlife|tiger|tigers|elephant|elephants|leopard|cheetah|rhino|rhinoceros|dolphin|turtle|crocodile|crane|hornbill|vulture|sanctuary|national park|tiger reserve|biosphere|ramsar|wetland|zoo|vandalur|forest|poaching|biodiversity|conservation)\b",
+        re.I,
+    )
+    _wild_arts = [
+        a for a in _wild_arts_raw
+        if _wild_kw.search(f"{a.get('title','')} {a.get('subject_group','')} {a.get('short_summary','')}")
+    ]
+    if _wild_arts:
+        st.caption(f"Showing **{len(_wild_arts)}** live news dispatches featuring animals, tiger reserves, wetlands & conservation (newly synced articles update here automatically).")
+        render_article_cards(_wild_arts, show_inline_mcqs=True, batch_cap=10)
+    else:
+        st.info("No recent live wildlife news dispatches match current filters. Use 'Fetch Latest News Now' in the sidebar to ingest today's feeds.")
 
 elif active_tab == "🟡 Karnataka":
     _render_tab_banner("kea", "Karnataka (KEA / KPSC) Current Affairs, Reserves & Budget Pulse", "Vidhana Soudha Crest · 5-Slide KEA Briefing, Protected Wetlands & Latest Karnataka Dispatches", "#d97706")
@@ -1783,7 +1846,7 @@ elif active_tab == "🗺️ Maps":
     _render_tab_banner("maps", "Google Maps Atlas · India & Karnataka East/West Rivers & Ramsar Explorer", "Clickable East vs West River Flowlines, Tributaries & Specialities · Karnataka Protected Layer · Ramsar Wildlife + MCQ", "#0d9488")
 
     map_html = interactive_map.get_interactive_map_html()
-    st.components.v1.html(map_html, height=640, scrolling=False)
+    _embed_html(map_html, height=640)
 
     _render_hd_lightbox("ramsar_hd_modal")
 
@@ -1859,7 +1922,7 @@ elif active_tab == "🗺️ Maps":
 
             rv_b1, rv_b2 = st.columns(2)
             with rv_b1:
-                if st.button("✅ Saved in Vault" if is_saved_rv else "🔖 + Vault", key=f"rv_vlt_{rid}_{r_idx}", type="primary" if is_saved_rv else "secondary", use_container_width=True):
+                if st.button("✅ Saved in Vault" if is_saved_rv else "🔖 + Vault", key=f"rv_vlt_{rid}_{r_idx}", type="primary" if is_saved_rv else "secondary", width="stretch"):
                     database.toggle_vault_item(rid, custom_card={
                         "pib_id": rid,
                         "title": f"{rv['name']} ({rv['region']} · {rv['flow_direction']})",
@@ -1878,7 +1941,7 @@ elif active_tab == "🗺️ Maps":
                     database.record_mastered_item(rid)
                     st.rerun()
             with rv_b2:
-                if st.button("⚡ Quick MCQ", key=f"rv_mcq_{rid}_{r_idx}", use_container_width=True):
+                if st.button("⚡ Quick MCQ", key=f"rv_mcq_{rid}_{r_idx}", width="stretch"):
                     if rid in st.session_state["open_river_mcqs"]:
                         st.session_state["open_river_mcqs"].remove(rid)
                     else:
@@ -1913,7 +1976,7 @@ elif active_tab == "🗺️ Maps":
         _render_hd_photo_box(sel_site["hd_animal_image"], f"{sel_site['animal_name']} · {sel_site['iucn']}")
         b_z, b_v, b_m = st.columns(3)
         with b_z:
-            if st.button("🔍 Full HD", key=f"zoom_sel_{rs_uid}", use_container_width=True):
+            if st.button("🔍 Full HD", key=f"zoom_sel_{rs_uid}", width="stretch"):
                 st.session_state["ramsar_hd_modal"] = {
                     "url": sel_site["hd_animal_image"],
                     "title": f"{sel_site['animal_name']} ({sel_site['name']})",
@@ -1921,7 +1984,7 @@ elif active_tab == "🗺️ Maps":
                 }
                 st.rerun()
         with b_v:
-            if st.button("✅ Saved" if is_saved_rs else "🔖 + Vault", key=f"vlt_sel_{rs_uid}", type="primary" if is_saved_rs else "secondary", use_container_width=True):
+            if st.button("✅ Saved" if is_saved_rs else "🔖 + Vault", key=f"vlt_sel_{rs_uid}", type="primary" if is_saved_rs else "secondary", width="stretch"):
                 database.toggle_vault_item(rs_uid, custom_card={
                     "pib_id": rs_uid,
                     "title": f"{sel_site['name']} — {sel_site['animal_name']}",
@@ -1936,7 +1999,7 @@ elif active_tab == "🗺️ Maps":
                 database.record_mastered_item(rs_uid)
                 st.rerun()
         with b_m:
-            if st.button("⚡ Quick MCQ", key=f"mcq_sel_{rs_uid}", use_container_width=True):
+            if st.button("⚡ Quick MCQ", key=f"mcq_sel_{rs_uid}", width="stretch"):
                 if rs_uid in st.session_state["open_ramsar_mcqs"]:
                     st.session_state["open_ramsar_mcqs"].remove(rs_uid)
                 else:
@@ -1952,11 +2015,11 @@ elif active_tab == "🗺️ Maps":
             <h3 style="margin:8px 0 4px 0;color:#0f172a;">🦩 {html.escape(sel_site['name'])}</h3>
             <p style="font-size:0.86rem;color:#475569;margin:0 0 8px 0;"><b>River Basin / Delta:</b> {html.escape(sel_site['river_basin'])} • <i>{html.escape(sel_site['designated'])}</i></p>
             <div style="background:#f0fdfa;border-left:4px solid #0d9488;padding:10px;border-radius:6px;font-size:0.9rem;color:#1e293b;margin-bottom:8px;">
-                <b>💧 What Makes This Ramsar Site Unique:</b><br/>{html.escape(sel_site['unique_features'])}
+                <b>💧 What Makes This Ramsar Site Unique:</b><br/>{_fmt_card_html(sel_site['unique_features'])}
             </div>
             <div style="background:#eff6ff;border-left:4px solid #2563eb;padding:10px;border-radius:6px;font-size:0.9rem;color:#1e293b;">
                 <b>🐾 Flagship Species — {html.escape(sel_site['animal_name'])} (<i>{html.escape(sel_site['animal_scientific'])}</i>):</b><br/>
-                {html.escape(sel_site['animal_note'])}
+                {_fmt_card_html(sel_site['animal_note'])}
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -1992,7 +2055,7 @@ elif active_tab == "🗺️ Maps":
                     <p style="font-size:0.85rem;color:#334155;margin:0;">{html.escape(rs['unique_features'])}</p>
                 </div>
                 """, unsafe_allow_html=True)
-                if st.button("🔍 View Full HD Photo", key=f"zoom_grid_rs_{idx}", use_container_width=True):
+                if st.button("🔍 View Full HD Photo", key=f"zoom_grid_rs_{idx}", width="stretch"):
                     st.session_state["ramsar_hd_modal"] = {
                         "url": rs["hd_animal_image"],
                         "title": f"{rs['animal_name']} ({rs['name']})",
@@ -2130,7 +2193,7 @@ elif active_tab == "🧠 Static Recall":
         with rb1:
             if self_test_mode:
                 rev_lbl = "🔒 Hide Static Blueprint" if is_revealed else "👁️ Reveal Static Blueprint"
-                if st.button(rev_lbl, key=f"rev_{rc_id}_{r_i}", type="primary" if not is_revealed else "secondary", use_container_width=True):
+                if st.button(rev_lbl, key=f"rev_{rc_id}_{r_i}", type="primary" if not is_revealed else "secondary", width="stretch"):
                     if rc_id in st.session_state["open_recall_answers"]:
                         st.session_state["open_recall_answers"].remove(rc_id)
                     else:
@@ -2141,7 +2204,7 @@ elif active_tab == "🧠 Static Recall":
                 st.caption("✅ Answer Revealed")
         with rb2:
             vlt_target = rc["pib_id"] or rc_id
-            if st.button("✅ In GS Vault" if is_saved_rc else "🔖 + Vault", key=f"rc_vlt_{rc_id}_{r_i}", use_container_width=True):
+            if st.button("✅ In GS Vault" if is_saved_rc else "🔖 + Vault", key=f"rc_vlt_{rc_id}_{r_i}", width="stretch"):
                 database.toggle_vault_item(vlt_target, custom_card={
                     "pib_id": vlt_target,
                     "title": f"{rc['static_theme']} ({rc['news_title'][:55]})",
@@ -2155,11 +2218,10 @@ elif active_tab == "🧠 Static Recall":
                 database.record_mastered_item(vlt_target)
                 st.rerun()
         with rb3:
-            st.link_button("🔗 Read News ↗", rc["news_link"], use_container_width=True)
+            st.link_button("🔗 Read News ↗", rc["news_link"], width="stretch")
 
         if is_revealed:
-            bp_html = "<br/>".join([ln.strip() for ln in rc["static_blueprint"].splitlines() if ln.strip()])
-            bp_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", bp_html)
+            bp_html = "<br/>".join(_fmt_card_html(ln.strip()) for ln in rc["static_blueprint"].splitlines() if ln.strip())
             st.markdown(f"""
             <div class="fodder-box" style="border-left-color:#7e22ce;background:#f5f3ff;">
                 <b>📚 Static Core Blueprint &amp; Prelims Traps:</b><br/>{bp_html}
@@ -2184,7 +2246,7 @@ elif active_tab == "📝 Practice Quiz":
             key="quiz_deck_pills",
         )
     with qf2:
-        if st.button("⚡ Generate Fresh News MCQs", key="gen_fresh_mcqs_btn", type="primary", use_container_width=True):
+        if st.button("⚡ Generate Fresh News MCQs", key="gen_fresh_mcqs_btn", type="primary", width="stretch"):
             created_now = agent.ensure_fresh_daily_mcqs(limit=10, use_llm=True)
             if created_now > 0:
                 st.toast(f"Generated {created_now} new statement MCQs from latest dispatches!", icon="⚡")
@@ -2261,13 +2323,13 @@ elif active_tab == "🛡️ Overhead Flow Path":
 
     run_c1, run_c2 = st.columns(2)
     with run_c1:
-        if st.button("🚀 Run Live Online Image & Exam Filter Audit", type="primary", use_container_width=True):
+        if st.button("🚀 Run Live Online Image & Exam Filter Audit", type="primary", width="stretch"):
             with st.spinner("Auditing headlines, paywall scrub, zero-yield filter & online images..."):
                 audit_res = media_verifier.OverheadInspector.audit_and_repair_all(force_reverify_images=True)
                 st.success(f"Audited {audit_res['total']} articles | Images: {audit_res['repaired_images']} | Titles: {audit_res['repaired_titles']}")
                 st.rerun()
     with run_c2:
-        if st.button("🧹 Deduplicate Wire Database", use_container_width=True):
+        if st.button("🧹 Deduplicate Wire Database", width="stretch"):
             removed = database.deduplicate_all()
             st.success(f"Removed {removed} duplicate row(s). Database clean.")
             if removed > 0:

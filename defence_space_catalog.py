@@ -660,7 +660,7 @@ DEFENCE_SPACE_CATALOG: List[Dict[str, Any]] = [
             "Flagship mission under India's **Deep Ocean Mission** (Ministry of Earth Sciences): NIOT engineered a 2.1-metre diameter **titanium alloy** "
             "personnel sphere capable of withstanding 600 times atmospheric pressure (~600 bar) at 6,000 m seabed depths for 12–72 hours."
         ),
-        "strategic_role": "Joins elite <6 nations exploring deep-sea Polymetallic Nodules (Mn, Ni, Cu, Co under ISA exploration contracts), thermal vents & deep ocean ecology.",
+        "strategic_role": "Joins elite under-6 group of nations exploring deep-sea Polymetallic Nodules (Mn, Ni, Cu, Co under ISA exploration contracts), thermal vents & deep ocean ecology.",
         "pyq_tag": "UPSC Prelims & Blue Economy · Deep Ocean Mission (MoES) / Polymetallic Nodules",
         "quick_mcq": {
             "q": "India's manned submersible 'Matsya-6000' under the Samudrayaan initiative is implemented by which nodal ministry?",
