@@ -1178,14 +1178,13 @@ def get_sticky_nav_and_scroll_bridge_html(active_tab: str, scroll_nonce: int = 0
         .yt-sticky-nav.is-scrolled {{
             box-shadow: 0 8px 22px -12px rgba(15, 23, 42, 0.28) !important;
         }}
-        @media (max-width: 768px) {{
-            .yt-sticky-hdr {{
+        @media (max-width: 1080px) {{
+            .yt-sticky-hdr, .yt-sticky-nav {{
                 position: static !important;
                 background: transparent !important;
                 backdrop-filter: none !important;
-            }}
-            .yt-sticky-nav {{
-                top: 2.05rem !important;
+                -webkit-backdrop-filter: none !important;
+                border-bottom: none !important;
             }}
         }}
         #yt-scroll-top-fab {{

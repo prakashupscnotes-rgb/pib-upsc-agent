@@ -801,27 +801,20 @@ st.markdown(f"""
         margin-bottom: 14px;
     }}
 
-    /* Tablet & Mobile Responsive Rules (Sticky Single-Row Scrollable Tab Strip + Full-Fit Photos + Compact Header Row) */
+    /* Tablet & Mobile Responsive Rules (5-Col Grid on Small Screen <=1080px, 2-Col Grid on Mobile <=768px) */
     @media (max-width: 1080px) {{
         {_NAV_ROW_SEL} {{
-            display: flex !important;
-            flex-wrap: nowrap !important;
-            overflow-x: auto !important;
-            -webkit-overflow-scrolling: touch !important;
-            scroll-snap-type: x proximity !important;
-            scrollbar-width: none !important;
-            gap: 7px !important;
-            padding: 4px 2px 7px 2px !important;
-        }}
-        {_NAV_ROW_SEL}::-webkit-scrollbar {{
-            display: none !important;
+            display: grid !important;
+            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+            gap: 8px !important;
+            padding: 4px 2px 8px 2px !important;
+            overflow-x: visible !important;
         }}
         {_NAV_COL_SEL} {{
-            flex: 0 0 116px !important;
-            width: 116px !important;
-            min-width: 116px !important;
-            max-width: 116px !important;
-            scroll-snap-align: start !important;
+            flex: none !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: none !important;
         }}
     }}
     @media (max-width: 768px) {{
@@ -861,11 +854,15 @@ st.markdown(f"""
             overflow: visible !important;
             text-overflow: clip !important;
         }}
+        {_NAV_ROW_SEL} {{
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 7px !important;
+        }}
         {_NAV_COL_SEL} {{
-            flex: 0 0 108px !important;
-            width: 108px !important;
-            min-width: 108px !important;
-            max-width: 108px !important;
+            flex: none !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: none !important;
         }}
         {_NAV_BTN_SEL} {{
             min-height: 62px !important;
