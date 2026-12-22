@@ -65,6 +65,26 @@ class TestScraperAndTextCleaning(unittest.TestCase):
         u = scraper.ensure_english_pib_url("https://pib.gov.in/PressReleaseIframePage.aspx?PRID=1234&lang=2")
         self.assertEqual(u, "https://pib.gov.in/PressReleasePage.aspx?PRID=1234&lang=1")
 
+    def test_agriculture_and_hills_fallback_not_tiger(self):
+        paddy_img = media_verifier.get_verified_category_image(
+            "Paddy crops wither on over 1,500 acres in Sivaganga; farmers seek relief",
+            "National",
+            "Environment & Agriculture",
+        )
+        aravalli_img = media_verifier.get_verified_category_image(
+            "Not a molehill: on what constitutes the Aravalli",
+            "National",
+            "Environment & Agriculture",
+        )
+        tiger_img = media_verifier.get_verified_category_image(
+            "Project Tiger reserve census expansion",
+            "National",
+            "Environment & Agriculture",
+        )
+        self.assertEqual(paddy_img, media_verifier.CATEGORY_VERIFIED_IMAGES["agriculture"])
+        self.assertEqual(aravalli_img, media_verifier.CATEGORY_VERIFIED_IMAGES["hills"])
+        self.assertIn("bengal_tiger", tiger_img)
+
 
 class TestAgentFilteringAndRecall(unittest.TestCase):
     def test_low_yield_tabloid_rejection(self):
