@@ -94,6 +94,8 @@ CATEGORY_VERIFIED_IMAGES = {
     "economy": "static/images/economy_trade.jpg",
     "health": "static/images/aiims_healthcare.jpg",
     "environment": "static/species/bengal_tiger.jpg",
+    "agriculture": "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=900&q=80",
+    "hills": "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=900&q=80",
     "karnataka": "static/images/karnataka_vidhana.jpg",
     "social": "static/images/parliament_polity.jpg",
     "international": "static/images/international_summit.jpg",
@@ -117,7 +119,10 @@ STOPWORDS = {
 _SEARCH_CACHE: Dict[str, str] = {}
 _HEALTH_CACHE: Dict[str, bool] = {}
 _HD_WIKI_CACHE: Dict[str, str] = {}
-_TRUSTED_CDNS = set(LOCAL_TO_CDN_MAP.values())
+_TRUSTED_CDNS = set(LOCAL_TO_CDN_MAP.values()) | {
+    CATEGORY_VERIFIED_IMAGES["agriculture"],
+    CATEGORY_VERIFIED_IMAGES["hills"],
+}
 
 # Verified high-resolution Wikimedia Commons fallbacks if API offline
 HD_SPECIES_FALLBACKS: Dict[str, str] = {
@@ -405,6 +410,8 @@ def get_verified_category_image(t_lower: str, pillar: str = "", subject_group: s
         return "static/species/bengal_tiger.jpg"
     if any(has_term(t_lower, k) for k in ["elephant", "elephants", "elephas"]):
         return "static/species/asian_elephant.jpg"
+    if any(has_term(t_lower, k) for k in ["paddy", "crop", "crops", "farmer", "farmers", "apeda", "fpo", "wheat", "rice", "millets", "kharif", "rabi", "drought", "irrigation", "horticulture", "fertilizer", "fertiliser", "soil", "icar", "agri"]):
+        return CATEGORY_VERIFIED_IMAGES["agriculture"]
     if any(has_term(t_lower, k) for k in ["naval", "navy", "maritime", "frigate", "warship", "submarine", "coast guard", "ezhimala"]):
         return CATEGORY_VERIFIED_IMAGES["naval"]
     if any(has_term(t_lower, k) for k in ["missile", "defence", "drdo", "army", "air force", "military", "crpf", "ammunition", "aerospace medicine"]):
@@ -421,12 +428,16 @@ def get_verified_category_image(t_lower: str, pillar: str = "", subject_group: s
         return CATEGORY_VERIFIED_IMAGES["health"]
     if any(has_term(t_lower, k) for k in ["karnataka", "bengaluru", "chikkamagaluru", "mysuru", "belagavi", "kea"]):
         return CATEGORY_VERIFIED_IMAGES["karnataka"]
-    if any(has_term(t_lower, k) for k in ["economy", "trade", "market access", "gdp", "tax", "gst", "cbic", "finance", "rbi", "corporate affairs"]):
-        return CATEGORY_VERIFIED_IMAGES["economy"]
-    if any(has_term(t_lower, k) for k in ["environment", "wildlife", "forest", "tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "crocodile", "crane", "biodiversity", "sanctuary", "national park", "tiger reserve", "biosphere", "ramsar", "wetland", "zoo", "vandalur", "poaching", "mangrove", "cyclone", "aravalli", "namami gange", "ken-betwa", "river", "pollutants", "pollution"]):
-        return CATEGORY_VERIFIED_IMAGES["environment"]
-    if any(has_term(t_lower, k) for k in ["international", "summit", "bilateral", "treaty", "iora", "united nations", "wto", "foreign ministers", "jaishankar", "fta"]):
+    if any(has_term(t_lower, k) for k in ["international", "summit", "g20", "bilateral", "treaty", "iora", "united nations", "unclos", "law of the sea", "wto", "foreign ministers", "jaishankar", "fta", "ratification"]):
         return CATEGORY_VERIFIED_IMAGES["international"]
+    if any(has_term(t_lower, k) for k in ["economy", "trade", "market access", "gdp", "tax", "gst", "cbic", "finance", "rbi", "corporate affairs", "coal", "mining"]):
+        return CATEGORY_VERIFIED_IMAGES["economy"]
+    if any(has_term(t_lower, k) for k in ["wildlife", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "crocodile", "crane", "sanctuary", "national park", "tiger reserve", "biosphere", "zoo", "poaching"]):
+        return CATEGORY_VERIFIED_IMAGES["environment"]
+    if any(has_term(t_lower, k) for k in ["aravalli", "forest", "afforestation", "deforestation", "biodiversity", "climate", "ramsar", "wetland", "mangrove", "cyclone", "adivasi", "tribal"]):
+        return CATEGORY_VERIFIED_IMAGES["hills"]
+    if any(has_term(t_lower, k) for k in ["environment", "agriculture"]):
+        return CATEGORY_VERIFIED_IMAGES["agriculture"]
 
     pillar_l = (pillar or "").lower()
     subj_l = (subject_group or "").lower()
@@ -434,7 +445,11 @@ def get_verified_category_image(t_lower: str, pillar: str = "", subject_group: s
         return CATEGORY_VERIFIED_IMAGES["karnataka"]
     if "international" in pillar_l or "international" in subj_l:
         return CATEGORY_VERIFIED_IMAGES["international"]
-    if "environment" in subj_l or "wildlife" in subj_l:
+    if "agriculture" in subj_l:
+        return CATEGORY_VERIFIED_IMAGES["agriculture"]
+    if "environment" in subj_l:
+        return CATEGORY_VERIFIED_IMAGES["hills"]
+    if "wildlife" in subj_l:
         return CATEGORY_VERIFIED_IMAGES["environment"]
     if "science" in subj_l or "tech" in subj_l:
         return CATEGORY_VERIFIED_IMAGES["semiconductor"]
