@@ -250,6 +250,7 @@ def init_db(force: bool = False):
         # Indexes for O(log N) deduplication and feed queries
         for idx_sql in [
             "CREATE INDEX IF NOT EXISTS idx_articles_rel_pub ON articles(is_relevant, published_ts DESC, id DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_articles_rel_pillar ON articles(is_relevant, main_pillar, gs_paper)",
             "CREATE INDEX IF NOT EXISTS idx_articles_norm_url ON articles(norm_url)",
             "CREATE INDEX IF NOT EXISTS idx_articles_norm_title ON articles(norm_title)",
             "CREATE INDEX IF NOT EXISTS idx_daily_mcqs_article ON daily_mcqs(article_pib_id)",
@@ -428,6 +429,7 @@ def save_article(
     image_url: str = ""
 ) -> int:
     init_db()
+    raw_content = (raw_content or "")[:5000]
     norm_u = normalize_url(link)
     norm_t = normalize_title(title)
     pub_ts = parse_published_timestamp(published_date)
@@ -529,6 +531,48 @@ def get_unsent_relevant_articles() -> List[Dict]:
         ).fetchall()
         return [dict(r) for r in rows]
 
+_LIGHT_ARTICLE_COLS = (
+    "id, pib_id, title, ministry, link, is_relevant, gs_paper, subject_group, "
+    "short_summary, prelims_facts, mains_pointer, telegram_sent, published_date, "
+    "created_at, main_pillar, sub_topic, source_name, image_url, image_verified, "
+    "content_verified, norm_url, norm_title, published_ts"
+)
+
+
+def get_article_raw_content(pib_id: str) -> str:
+    """Lazily fetches full article text for a single expanded card so list queries stay lightweight."""
+    if not pib_id:
+        return ""
+    init_db()
+    with db_session() as conn:
+        row = conn.execute("SELECT raw_content FROM articles WHERE pib_id = ? LIMIT 1", (str(pib_id),)).fetchone()
+        return str(row["raw_content"] or "") if row else ""
+
+
+def checkpoint_and_vacuum() -> int:
+    """Truncates WAL and compacts the SQLite file, returning the resulting size in bytes."""
+    init_db()
+    db_path = config.DB_PATH
+    with db_session() as conn:
+        try:
+            if _fts_available(conn):
+                conn.execute("INSERT INTO articles_fts(articles_fts) VALUES('optimize')")
+        except Exception:
+            pass
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+    import sqlite3 as _sqlite3
+    vc = _sqlite3.connect(str(db_path), timeout=30.0)
+    try:
+        vc.execute("VACUUM")
+        vc.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        vc.close()
+    return db_path.stat().st_size if db_path.exists() else 0
+
+
 def get_recent_articles(
     limit: int = 50,
     gs_filter: Optional[str] = None,
@@ -538,12 +582,14 @@ def get_recent_articles(
     sub_topic_filter: Optional[str] = None,
     date_filter: Optional[str] = None,
     source_filter: Optional[str] = None,
-    sort_by: str = "published"
+    sort_by: str = "published",
+    include_raw_content: bool = True,
 ) -> List[Dict]:
     init_db()
+    cols = "*" if include_raw_content else _LIGHT_ARTICLE_COLS
     with db_session() as conn:
         c = conn.cursor()
-        query = "SELECT * FROM articles WHERE is_relevant = 1"
+        query = f"SELECT {cols} FROM articles WHERE is_relevant = 1"
         params: List[Any] = []
 
         if source_filter and source_filter != "All Sources":

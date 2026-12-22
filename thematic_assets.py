@@ -817,7 +817,7 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
             </div>
         </div>
         <div class="yt-intro-stage" id="yt-intro-stage">
-            <video id="yt-launch-intro-video" autoplay playsinline preload="auto" disablePictureInPicture></video>
+            <video id="yt-launch-intro-video" autoplay playsinline preload="metadata" disablePictureInPicture></video>
         </div>
         <div class="yt-intro-progress-wrap">
             <div class="yt-intro-meta-row">
@@ -848,6 +848,7 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
     var activeQueue = [];
     var closed = false;
     var safetyTimer = null;
+    var stalledTimer = null;
 
     function isMobileViewport() {{
         return (pw.innerWidth <= 767) || (pw.innerHeight > pw.innerWidth);
@@ -872,6 +873,7 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
         if (closed) return;
         closed = true;
         if (safetyTimer) clearTimeout(safetyTimer);
+        if (stalledTimer) clearTimeout(stalledTimer);
         pw.removeEventListener("resize", handleResize);
         pw.removeEventListener("orientationchange", handleResize);
         overlay.removeEventListener("pointerdown", unlockAudioOnGesture);
@@ -993,8 +995,13 @@ def get_launch_intro_overlay_html(replay_nonce: str = "") -> str:
         }}
     }});
 
-    // Safety timeout so users are never blocked if media fails to load on slow networks
-    safetyTimer = setTimeout(closeIntro, 18000);
+    // Auto-dismiss quickly if slow mobile networks stall initial buffering, and keep a 15s hard safety cap
+    stalledTimer = setTimeout(function() {{
+        if (!closed && vid.readyState < 2) {{
+            closeIntro();
+        }}
+    }}, 4500);
+    safetyTimer = setTimeout(closeIntro, 15000);
     applyResponsiveSource(false);
 }})();
 </script>

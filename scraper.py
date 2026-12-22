@@ -111,6 +111,11 @@ PAYWALL_NOISE = [
     "read the rest of this story",
     "this article is only available for subscribers",
     "to enjoy additional benefits",
+    "additional subscription benefits",
+    "need help with your subscription",
+    "stories from beyond the binary",
+    "please sign in to",
+    "register for free",
     "free trial",
     "express premium",
     "unlock these with subscription",
@@ -154,6 +159,8 @@ def fix_concatenated_words(text: str) -> str:
     """Separates concatenated HTML tag boundaries (e.g. 'HealthAyush' -> 'Health. Ayush') without breaking MyGov/YouTube."""
     if not text:
         return ""
+    text = re.sub(r"\btakessuo\b", "takes suo", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bmotucognizance\b", "motu cognizance", text, flags=re.IGNORECASE)
 
     def _repl(match: re.Match) -> str:
         full_tok = match.group(0)
@@ -268,13 +275,13 @@ class PIBScraper:
             if THIRD_PARTY_SCRAPER_AVAILABLE and self.session:
                 resp = self.session.get(url, timeout=15)
                 if resp.status_code == 200:
-                    resp.encoding = "utf-8"
-                    return resp.text
+                    raw = resp.content.decode("utf-8", errors="ignore").lstrip("\ufeff \t\r\n")
+                    return raw
             else:
                 import urllib.request
                 req = urllib.request.Request(url, headers=config.BROWSER_HEADERS)
                 with urllib.request.urlopen(req, timeout=15) as resp:
-                    return resp.read().decode("utf-8", errors="ignore")
+                    return resp.read().decode("utf-8", errors="ignore").lstrip("\ufeff \t\r\n")
         except Exception as e:
             print(f"[Scraper] Request failed for {url}: {e}")
             return None
@@ -371,9 +378,9 @@ class PIBScraper:
 
                 # Check if this page has an English version switch link in language bar
                 for a in soup.find_all("a"):
-                    txt = a.get_text(strip=True).lower()
+                    txt = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).lower()
                     href = a.get("href", "")
-                    if txt == "english" and "prid=" in href.lower():
+                    if (txt == "english" or txt.startswith("english ")) and "prid=" in href.lower():
                         eng_url = href if href.startswith("http") else "https://pib.gov.in/" + href.lstrip("/")
                         eng_url = ensure_english_pib_url(eng_url)
                         eng_html = self._make_request(eng_url)
@@ -390,10 +397,15 @@ class PIBScraper:
                 active_page_url = result["english_url"] or url
                 result["image_url"] = extract_media_from_soup(soup, active_page_url)
 
-                # Extract Title
-                title_elem = soup.find("h1") or soup.find("h2") or soup.find(class_=re.compile(r"release-title|title", re.I))
+                # Extract Title (prefer official PIB #Titleh2 before generic h1/h2)
+                title_elem = (
+                    soup.find(id="Titleh2")
+                    or soup.find("h1")
+                    or soup.find("h2")
+                    or soup.find(class_=re.compile(r"release-title|title", re.I))
+                )
                 if title_elem and len(title_elem.get_text(strip=True)) > 5:
-                    result["title"] = title_elem.get_text(strip=True)
+                    result["title"] = title_elem.get_text(" ", strip=True)
 
                 # Extract Ministry
                 ministry_elem = soup.find(class_=re.compile(r"Ministry|minName|release-ministry", re.IGNORECASE))
@@ -427,6 +439,17 @@ class PIBScraper:
                     valid_p.insert(0, clean_paywall_and_whitespace(subhead))
 
                 result["content"] = "\n\n".join(valid_p)
+
+                # Detect unresolved Hindi/regional-only PIB release so caller never saves garbled stubs
+                t_check = result.get("title", "")
+                c_check = result.get("content", "")
+                t_dev = sum(1 for ch in t_check if "\u0900" <= ch <= "\u097f")
+                c_dev = sum(1 for ch in c_check if "\u0900" <= ch <= "\u097f")
+                c_alpha = sum(1 for ch in c_check if ch.isalpha() or ("\u0900" <= ch <= "\u097f"))
+                if t_dev >= 3 or (c_alpha > 40 and (c_dev / c_alpha) > 0.30):
+                    result["is_hindi_only"] = True
+                    result["title"] = ""
+                    result["content"] = ""
 
             else:
                 # Built-in regex text extractor fallback
@@ -655,7 +678,7 @@ class PIBScraper:
 
         return {"image_url": img_out, "content": clean_desc}
 
-    def fetch_karnataka_news(self, limit: int = 4) -> List[Dict]:
+    def fetch_karnataka_news(self, limit: int = 10, skip_existing: bool = True) -> List[Dict]:
         """Fetches Karnataka state specific government policies, acts, and developments with authentic photos."""
         karnataka_items = []
         feed_url = "https://www.thehindu.com/news/national/karnataka/feeder/default.rss"
@@ -667,15 +690,26 @@ class PIBScraper:
                 channel = root.find("channel")
                 if channel is not None:
                     count = 0
+                    scanned = 0
                     for item in channel.findall("item"):
+                        if scanned >= limit * 4:
+                            break
+                        scanned += 1
                         title = (item.findtext("title") or "Untitled").strip()
                         link = (item.findtext("link") or "").strip()
                         pub_date = (item.findtext("pubDate") or "").strip()
                         desc = (item.findtext("description") or "").strip()
                         clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
+                        item_id = deterministic_id("KAR", link or title)
+                        if skip_existing:
+                            try:
+                                import database as _db
+                                if _db.is_article_duplicate(item_id, link, title):
+                                    continue
+                            except Exception:
+                                pass
                         rss_img = extract_media_from_xml_node(item)
                         enriched = self.enrich_news_page(link, rss_img, clean_desc)
-                        item_id = deterministic_id("KAR", link or title)
 
                         karnataka_items.append({
                             "pib_id": item_id,
@@ -695,16 +729,18 @@ class PIBScraper:
 
         return karnataka_items
 
-    def fetch_reputed_newspapers(self, limit: int = 8) -> List[Dict]:
-        """Fetches national and policy news from The Hindu and The Indian Express RSS feeds with authentic photos."""
+    def fetch_reputed_newspapers(self, limit: int = 24, skip_existing: bool = True) -> List[Dict]:
+        """Fetches national, editorial, explained, and sci-tech news from The Hindu and Indian Express RSS feeds."""
         newspaper_items = []
         feeds = [
             ("The Hindu", "https://www.thehindu.com/news/national/feeder/default.rss"),
             ("Indian Express", "https://indianexpress.com/section/india/feed/"),
-            ("The Hindu Editorial", "https://www.thehindu.com/opinion/editorial/feeder/default.rss")
+            ("The Hindu Editorial", "https://www.thehindu.com/opinion/editorial/feeder/default.rss"),
+            ("The Hindu Sci-Tech", "https://www.thehindu.com/sci-tech/science/feeder/default.rss"),
+            ("Indian Express Explained", "https://indianexpress.com/section/explained/feed/"),
         ]
 
-        per_feed = max(2, limit // len(feeds))
+        per_feed = max(4, limit // len(feeds))
         for source_label, feed_url in feeds:
             try:
                 raw_xml = self._make_request(feed_url)
@@ -718,15 +754,26 @@ class PIBScraper:
                     continue
 
                 count = 0
+                scanned = 0
                 for item in channel.findall("item"):
+                    if scanned >= per_feed * 4:
+                        break
+                    scanned += 1
                     title = (item.findtext("title") or "Untitled").strip()
                     link = (item.findtext("link") or "").strip()
                     pub_date = (item.findtext("pubDate") or "").strip()
                     desc = (item.findtext("description") or "").strip()
                     clean_desc = re.sub(r"<[^>]+>", "", desc).strip()
+                    item_id = deterministic_id("NEWS", link or title)
+                    if skip_existing:
+                        try:
+                            import database as _db
+                            if _db.is_article_duplicate(item_id, link, title):
+                                continue
+                        except Exception:
+                            pass
                     rss_img = extract_media_from_xml_node(item)
                     enriched = self.enrich_news_page(link, rss_img, clean_desc)
-                    item_id = deterministic_id("NEWS", link or title)
 
                     newspaper_items.append({
                         "pib_id": item_id,

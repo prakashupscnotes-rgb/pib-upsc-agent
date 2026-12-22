@@ -48,8 +48,8 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
 
         pm_releases = scraper.fetch_pm_india_updates(limit=4)
         mkb_releases = scraper.fetch_mann_ki_baat_episodes(limit=3)
-        kar_releases = scraper.fetch_karnataka_news(limit=4)
-        news_releases = scraper.fetch_reputed_newspapers(limit=6)
+        kar_releases = scraper.fetch_karnataka_news(limit=10)
+        news_releases = scraper.fetch_reputed_newspapers(limit=24)
 
         all_items = pib_releases + pm_releases + mkb_releases + kar_releases + news_releases
         print(f"[{timestamp}] Aggregated {len(all_items)} total items (PIB: {len(pib_releases)}, PM Visits/Cabinet: {len(pm_releases)}, Mann Ki Baat: {len(mkb_releases)}, Karnataka: {len(kar_releases)}, Newspapers: {len(news_releases)}).")
@@ -95,6 +95,10 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
                     actual_date = item.get("published_date", "")
                 elif link and "pib.gov.in" in link:
                     details = scraper.fetch_article_full_content(link)
+                    if details.get("is_hindi_only"):
+                        print(f"  -> ⏭ Skipping Hindi-only PIB release without English version: {prid}")
+                        database.register_seen(prid, link, title)
+                        continue
                     content = details.get("content") or item.get("content") or item.get("initial_desc", "")
                     ministry = details.get("ministry") or item.get("ministry", "Government of India")
                     actual_link = details.get("english_url") or link
@@ -233,6 +237,7 @@ def run_pipeline(force: bool = True, cooldown_seconds: int = 0):
 
         print(f"[{timestamp}] Cycle Finished. Processed {processed} new releases ({relevant_found} marked relevant for UPSC).")
         database.set_meta("last_pipeline_run_ts", str(time.time()))
+        database.set_meta("last_ist_slot", get_current_ist_slot())
 
         # 7. Deduplicate & Run Overhead Inspector sweep
         try:

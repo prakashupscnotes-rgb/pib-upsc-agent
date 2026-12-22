@@ -144,6 +144,13 @@ _TABLOID_ZERO_YIELD_PATTERNS = [
     "scuffle",
     "defamation suit",
     "celebrates birthday",
+    "police open fire",
+    "after attack with machetes",
+    "shares a sanskrit subhashitam",
+    "extends greetings to",
+    "gita jayanti",
+    "businessman held for",
+    "cyber fraudsters to route",
 ]
 
 # Deterministic GS-aligned headline upgrades for long/noisy source titles
@@ -357,12 +364,25 @@ class UPSCNewsAgent:
                 subject_group = "Environment & Agriculture"
                 sub_topic = "Environment"
 
-        # 2a. Explicit Wildlife, Protected Areas & Biodiversity Lead Override (before passing Court/Polity matches)
-        elif self._has_keyword(title_min_lead, ["tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "olive ridley", "crocodile", "sarus", "hornbill", "vulture", "wildlife", "tiger reserve", "national park", "biosphere reserve", "ramsar", "wetland", "vandalur", "zoological park", "poaching"]):
+        # 2a. Explicit Wildlife, Protected Areas, Rivers & Biodiversity Lead Override (before passing Court/Polity matches)
+        elif self._has_keyword(title_min_lead, ["tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "olive ridley", "crocodile", "sarus", "hornbill", "vulture", "wildlife", "tiger reserve", "national park", "biosphere reserve", "ramsar", "wetland", "vandalur", "zoological park", "poaching", "aravalli", "namami gange", "ken-betwa", "river linking", "palar", "pollutants"]):
             main_pillar = "National"
             gs_paper = "GS-3"
             subject_group = "Environment & Agriculture"
             sub_topic = "Environment"
+
+        # 2a2. External Affairs / Trade Deals & Health Outbreak Lead Override (before Parliament live-ticker matches)
+        elif self._has_keyword(title_min_lead, ["jaishankar", "trade deal", "trade deals", "fta", "cepa", "foreign minister", "external affairs"]):
+            main_pillar = "International"
+            gs_paper = "GS-2"
+            subject_group = "International Relations"
+            sub_topic = "Mapping (Places in News)"
+
+        elif self._has_keyword(title_min_lead, ["nipah", "cystic fibrosis", "epidemic", "outbreak", "mpox", "dengue", "malaria", "tuberculosis", "vaccine"]):
+            main_pillar = "National"
+            gs_paper = "GS-2"
+            subject_group = "Social Justice & Health"
+            sub_topic = "Health"
 
         # 2b. Core Constitutional Polity & Census/Parliament
         elif self._has_keyword(text, ["delimitation", "constituency", "constituencies", "constitution", "132nd amendment", "women's reservation", "lok sabha", "rajya sabha", "supreme court", "high court", "election commission", "census 2027"]):
@@ -390,7 +410,7 @@ class UPSCNewsAgent:
             sub_topic = "History & Culture"
 
         # 4b. International Relations & Multilateral Agencies (case-sensitive acronyms for UN/WHO/WTO/IMF)
-        elif self._has_keyword(text, ["iora", "bilateral", "treaty", "foreign ministers", "summit", "ambassador", "multilateral", "asean", "quad", "brics", "diplomatic", "mahasagar", "world bank"]) or re.search(r"\b(?:WHO|UN|UNDP|UNAIDS|UNESCO|UNICEF|WTO|IMF|IORA|ASEAN|BRICS|BIMSTEC|SCO|QUAD|G20|NATO|FATF|UNSC|UNGA)\b", orig_text):
+        elif self._has_keyword(text, ["iora", "bilateral", "treaty", "foreign ministers", "foreign minister", "external affairs", "jaishankar", "trade deal", "trade deals", "fta", "cepa", "summit", "ambassador", "multilateral", "asean", "quad", "brics", "diplomatic", "mahasagar", "world bank"]) or re.search(r"\b(?:WHO|UN|UNDP|UNAIDS|UNESCO|UNICEF|WTO|IMF|IORA|ASEAN|BRICS|BIMSTEC|SCO|QUAD|G20|NATO|FATF|UNSC|UNGA)\b", orig_text):
             main_pillar = "International"
             if self._has_keyword(text, ["g20", "quad", "brics", "iora", "asean", "sco", "bimstec", "grouping"]):
                 sub_topic = "I. Groupings"
@@ -412,7 +432,7 @@ class UPSCNewsAgent:
             sub_topic = "Economy"
 
         # 6. Environment & Wildlife (GS-3)
-        elif self._has_keyword(text, ["environment", "climate", "forest", "wildlife", "pollution", "biodiversity", "renewable", "solar", "tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "turtle", "crocodile", "crane", "hornbill", "vulture", "sanctuary", "national park", "tiger reserve", "biosphere", "ramsar", "wetland", "zoo", "vandalur", "poaching", "mangrove", "coral", "cyclone", "afforestation", "conservation"]):
+        elif self._has_keyword(text, ["environment", "climate", "forest", "wildlife", "pollution", "pollutants", "biodiversity", "renewable", "solar", "tiger", "tigers", "elephant", "elephants", "leopard", "cheetah", "rhino", "rhinoceros", "dolphin", "turtle", "crocodile", "crane", "hornbill", "vulture", "sanctuary", "national park", "tiger reserve", "biosphere", "ramsar", "wetland", "zoo", "vandalur", "poaching", "mangrove", "coral", "cyclone", "afforestation", "conservation", "aravalli", "namami gange", "ken-betwa", "river linking", "palar"]):
             main_pillar = "National"
             gs_paper = "GS-3"
             subject_group = "Environment & Agriculture"

@@ -34,13 +34,38 @@ st.set_page_config(
 )
 
 
+@st.cache_data(show_spinner=False)
 def _logo_data_uri(path: str = "logo.png") -> str:
-    candidate = path if os.path.exists(path) else os.path.join(os.path.dirname(os.path.abspath(__file__)), path)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    # Prefer compact thumbnail (~4-8 KB base64) instead of inlining 520 KB logo.png on every rerun
+    fav_candidate = os.path.join(base_dir, "static", "icons", "favicon-32.png")
+    candidate = path if os.path.exists(path) else os.path.join(base_dir, path)
+    if os.path.exists(candidate):
+        try:
+            from PIL import Image
+            with Image.open(candidate) as im:
+                im = im.convert("RGBA")
+                im.thumbnail((72, 72))
+                buf = io.BytesIO()
+                im.save(buf, format="PNG", optimize=True)
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                return f"data:image/png;base64,{b64}"
+        except Exception:
+            pass
+    if os.path.exists(fav_candidate):
+        with open(fav_candidate, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("ascii")
+        return f"data:image/png;base64,{b64}"
     if os.path.exists(candidate):
         with open(candidate, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
         return f"data:image/png;base64,{b64}"
     return ""
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_pwa_head_bridge() -> str:
+    return thematic_assets.get_pwa_head_bridge_html()
 
 
 def _format_relative_time(pub_date: str, created_at: str = "") -> str:
@@ -243,6 +268,7 @@ def _cached_recent_articles(
     date_filter=None,
     source_filter=None,
     sort_by: str = "published",
+    include_raw_content: bool = False,
 ):
     return database.get_recent_articles(
         limit=limit,
@@ -254,6 +280,7 @@ def _cached_recent_articles(
         date_filter=date_filter,
         source_filter=source_filter,
         sort_by=sort_by,
+        include_raw_content=include_raw_content,
     )
 
 
@@ -1022,15 +1049,25 @@ if dark_mode:
         [data-testid="stTextInput"] input,
         [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
         [data-testid="stPopover"] button,
+        [data-testid="stBaseButton-secondary"],
+        [data-testid="stSidebar"] button,
+        [data-testid="stLinkButton"] a,
+        [data-testid="stBaseButton-pills"],
         [data-testid="stPills"] button {{
             background: #1e293b !important;
             color: #f1f5f9 !important;
             border-color: #475569 !important;
         }}
         [data-testid="stPopover"] button p,
+        [data-testid="stBaseButton-secondary"] p,
+        [data-testid="stSidebar"] button p,
+        [data-testid="stLinkButton"] a p,
+        [data-testid="stBaseButton-pills"] p,
         [data-testid="stPills"] button p {{
             color: #f1f5f9 !important;
         }}
+        [data-testid="stBaseButton-pillsActive"],
+        [data-testid="stBaseButton-pillsActive"] p,
         [data-testid="stPills"] button[aria-checked="true"],
         [data-testid="stPills"] button[aria-pressed="true"],
         [data-testid="stPills"] button[kind="primary"],
@@ -1038,6 +1075,30 @@ if dark_mode:
             background: #2563eb !important;
             border-color: #60a5fa !important;
             color: #ffffff !important;
+        }}
+        [data-testid="stPopoverBody"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="menu"],
+        [role="listbox"] {{
+            background: #111827 !important;
+            border-color: #334155 !important;
+            color: #f1f5f9 !important;
+        }}
+        [role="option"] {{
+            background: #111827 !important;
+            color: #f1f5f9 !important;
+        }}
+        [role="option"]:hover,
+        [role="option"][aria-selected="true"] {{
+            background: #1e293b !important;
+            color: #ffffff !important;
+        }}
+        [data-testid="stPopoverBody"] label,
+        [data-testid="stPopoverBody"] p,
+        [data-testid="stSelectbox"] div[data-baseweb="select"] span,
+        [data-testid="stSelectbox"] div[data-baseweb="select"] svg {{
+            color: #f1f5f9 !important;
+            fill: #f1f5f9 !important;
         }}
         [data-testid="stRadio"] p,
         [data-testid="stToggle"] p {{
@@ -1053,11 +1114,11 @@ if dark_mode:
     """, unsafe_allow_html=True)
 
 
-# Twice-Daily Background Worker (08:00 AM & 08:00 PM IST)
+# Twice-Daily Background Worker — disabled by default on Streamlit Cloud because GitHub Actions handles 8AM/8PM IST extraction
 @st.cache_resource
 def start_cloud_background_monitor():
     def monitor_loop():
-        time.sleep(5)
+        time.sleep(15)
         try:
             import main
             while True:
@@ -1071,7 +1132,8 @@ def start_cloud_background_monitor():
     return True
 
 
-start_cloud_background_monitor()
+if os.getenv("ENABLE_LOCAL_BG_MONITOR") == "1":
+    start_cloud_background_monitor()
 
 # App Navigation, Shorts Mode & Popup Toggle Session States
 if "active_nav_tab" not in st.session_state:
@@ -1104,7 +1166,7 @@ if "_scroll_top_nonce" not in st.session_state:
 active_tab = st.session_state["active_nav_tab"]
 if not focus_mode:
     st.markdown(thematic_assets.get_tab_cursor_css(active_tab), unsafe_allow_html=True)
-_embed_html(thematic_assets.get_pwa_head_bridge_html(), height=1, hidden=True)
+_embed_html(_cached_pwa_head_bridge(), height=1, hidden=True)
 if not focus_mode:
     _embed_html(thematic_assets.get_click_feedback_bridge_html(active_tab), height=1, hidden=True)
 _embed_html(
@@ -1848,30 +1910,23 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
         rel_time = _format_relative_time(art.get("published_date", ""), art.get("created_at", ""))
 
         title = (art.get("title") or "").strip()
-        raw_body = scraper.clean_paywall_and_whitespace(art.get("raw_content") or "")
-        raw_body = re.sub(r"^(?:Updated|Published)\s*[-–:]\s*[^\n]+\n*", "", raw_body, flags=re.I | re.M).strip()
         summary = scraper.clean_paywall_and_whitespace(art.get("short_summary") or "")
         prelims = (art.get("prelims_facts") or "").strip()
         mains = (art.get("mains_pointer") or "").strip()
 
         for pw_pat in [
             "active subscription", "subscription benefits", "premium stories",
-            "subscribed with another email", "logout and login", "today's cache",
-            "top 5 technology stories", "data point", "thedge", "health matters",
-            "the hindu on books", "photo credit:",
+            "additional subscription benefits", "need help with your subscription",
+            "stories from beyond the binary", "subscribed with another email",
+            "logout and login", "today's cache", "top 5 technology stories",
+            "data point", "thedge", "health matters", "the hindu on books",
+            "photo credit:",
         ]:
             if pw_pat in summary.lower():
                 summary = re.sub(re.escape(pw_pat) + r"[^\n]*(?:\n|$)", "", summary, flags=re.I).strip()
-            if pw_pat in raw_body.lower():
-                raw_body = re.sub(re.escape(pw_pat) + r"[^\n]*(?:\n|$)", "", raw_body, flags=re.I).strip()
 
-        if len(summary) < 35 and len(raw_body) >= 35:
-            body_sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", raw_body) if len(s.strip()) > 30]
-            summary = " ".join(body_sents[:3])[:380].strip()
         if len(summary) < 35:
             summary = f"Official policy briefing covering {title}. Focuses on statutory mandate and institutional execution."
-        if len(raw_body) < 35:
-            raw_body = summary
 
         raw_img_val = (art.get("image_url") or "").strip()
         if media_verifier.is_junk_or_generic_url(raw_img_val) or (not raw_img_val.startswith("http") and not os.path.exists(raw_img_val)):
@@ -1972,6 +2027,23 @@ def render_article_cards(article_list, show_inline_mcqs: bool = True, batch_cap:
                     st.link_button("🔗 Read Original News ↗", safe_link, width="stretch")
 
                 if pid in st.session_state["open_full_news"]:
+                    _lazy_raw = art.get("raw_content") or ""
+                    if not _lazy_raw and hasattr(database, "get_article_raw_content"):
+                        _lazy_raw = database.get_article_raw_content(pid)
+                    raw_body = scraper.clean_paywall_and_whitespace(_lazy_raw)
+                    raw_body = re.sub(r"^(?:Updated|Published)\s*[-–:]\s*[^\n]+\n*", "", raw_body, flags=re.I | re.M).strip()
+                    for pw_pat in [
+                        "active subscription", "subscription benefits", "premium stories",
+                        "additional subscription benefits", "need help with your subscription",
+                        "stories from beyond the binary", "subscribed with another email",
+                        "logout and login", "today's cache", "top 5 technology stories",
+                        "data point", "thedge", "health matters", "the hindu on books",
+                        "photo credit:",
+                    ]:
+                        if pw_pat in raw_body.lower():
+                            raw_body = re.sub(re.escape(pw_pat) + r"[^\n]*(?:\n|$)", "", raw_body, flags=re.I).strip()
+                    if len(raw_body) < 35:
+                        raw_body = summary
                     paras_html = "<br/><br/>".join(
                         html.escape(line.strip())
                         for line in raw_body.splitlines()
