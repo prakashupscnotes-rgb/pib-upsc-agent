@@ -1048,12 +1048,14 @@ if dark_mode:
         }}
         [data-testid="stTextInput"] input,
         [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+        [data-testid="stPopoverBody"] div[data-baseweb="select"] > div,
         [data-testid="stPopover"] button,
         [data-testid="stBaseButton-secondary"],
         [data-testid="stSidebar"] button,
         [data-testid="stLinkButton"] a,
         [data-testid="stBaseButton-pills"],
-        [data-testid="stPills"] button {{
+        [data-testid="stPills"] button,
+        [data-testid="stButtonGroup"] button {{
             background: #1e293b !important;
             color: #f1f5f9 !important;
             border-color: #475569 !important;
@@ -1063,7 +1065,8 @@ if dark_mode:
         [data-testid="stSidebar"] button p,
         [data-testid="stLinkButton"] a p,
         [data-testid="stBaseButton-pills"] p,
-        [data-testid="stPills"] button p {{
+        [data-testid="stPills"] button p,
+        [data-testid="stButtonGroup"] button p {{
             color: #f1f5f9 !important;
         }}
         [data-testid="stBaseButton-pillsActive"],
@@ -1071,9 +1074,15 @@ if dark_mode:
         [data-testid="stPills"] button[aria-checked="true"],
         [data-testid="stPills"] button[aria-pressed="true"],
         [data-testid="stPills"] button[kind="primary"],
-        [data-testid="stPills"] button[data-testid*="active"] {{
+        [data-testid="stPills"] button[data-testid*="active"],
+        [data-testid="stButtonGroup"] button[aria-checked="true"],
+        [data-testid="stButtonGroup"] button[aria-pressed="true"] {{
             background: #2563eb !important;
             border-color: #60a5fa !important;
+            color: #ffffff !important;
+        }}
+        [data-testid="stButtonGroup"] button[aria-checked="true"] p,
+        [data-testid="stButtonGroup"] button[aria-pressed="true"] p {{
             color: #ffffff !important;
         }}
         [data-testid="stPopoverBody"],
@@ -1195,7 +1204,7 @@ _logo_src = _logo_data_uri("logo.png")
 _logo_html = f'<img src="{_logo_src}" class="yt-logo-sm" alt="You to Upsc" />' if _logo_src else '<span>🦅</span>'
 
 st.markdown('<span class="hdr-bar-anchor"></span>', unsafe_allow_html=True)
-hdr_brand, hdr_vault, hdr_ops, hdr_shorts, hdr_yt = st.columns([4.7, 1.15, 0.85, 1.05, 1.05])
+hdr_brand, hdr_vault, hdr_ops, hdr_shorts, hdr_yt = st.columns([3.7, 1.4, 1.05, 1.25, 1.15])
 with hdr_brand:
     _render_html(f"""
     <div class="yt-brand-inline">
