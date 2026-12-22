@@ -52,6 +52,15 @@ class TestScraperAndTextCleaning(unittest.TestCase):
         self.assertIn("eGramSwaraj", cleaned)
         self.assertIn("Health. Ayush", cleaned)
 
+    def test_nhrc_stuck_tokens_and_paywall_scrubbed(self):
+        cleaned = scraper.clean_paywall_and_whitespace(
+            "NHRC takessuo motucognizance of hostel collapse. Additional Subscription Benefits Need help with your subscription?"
+        )
+        self.assertIn("takes suo", cleaned.lower())
+        self.assertIn("motu cognizance", cleaned.lower())
+        self.assertNotIn("additional subscription benefits", cleaned.lower())
+        self.assertNotIn("need help with your subscription", cleaned.lower())
+
     def test_english_pib_url_normalization(self):
         u = scraper.ensure_english_pib_url("https://pib.gov.in/PressReleaseIframePage.aspx?PRID=1234&lang=2")
         self.assertEqual(u, "https://pib.gov.in/PressReleasePage.aspx?PRID=1234&lang=1")
@@ -78,6 +87,27 @@ class TestAgentFilteringAndRecall(unittest.TestCase):
         )
         self.assertTrue(res_policy["is_relevant"])
         self.assertEqual(res_policy["gs_paper"], "GS-2")
+
+        res_ir = ag._intelligent_upsc_summarizer(
+            "Jaishankar hails hat-trick of trade deals in 2026",
+            "National Press (The Hindu)",
+            "External Affairs Minister discussed bilateral FTA negotiations.",
+        )
+        self.assertEqual(res_ir["subject_group"], "International Relations")
+        self.assertEqual(res_ir["main_pillar"], "International")
+
+        res_env = ag._intelligent_upsc_summarizer(
+            "Supreme Court reviews Aravalli mining ban and Namami Gange progress",
+            "National Press (The Hindu)",
+            "Key ecological protection measures for the Aravalli hills and river pollutants.",
+        )
+        self.assertEqual(res_env["subject_group"], "Environment & Agriculture")
+        self.assertEqual(res_env["gs_paper"], "GS-3")
+
+        bad_crime, _ = agent.is_low_yield_tabloid("Police open fire on two offenders after attack with machetes", "")
+        bad_greet, _ = agent.is_low_yield_tabloid("PM shares a Sanskrit Subhashitam on good conduct", "")
+        self.assertTrue(bad_crime)
+        self.assertTrue(bad_greet)
 
     def test_static_recall_handles_empty_link_without_nameerror(self):
         cards = agent.build_ca_static_recall_cards(
@@ -132,6 +162,10 @@ class TestDatabaseLayer(TempDBTestCase):
 
         hits = database.get_recent_articles(limit=10, search_query="PRANAM")
         self.assertEqual(len(hits), 1)
+        light_hits = database.get_recent_articles(limit=10, search_query="PRANAM", include_raw_content=False)
+        self.assertEqual(len(light_hits), 1)
+        self.assertNotIn("raw_content", light_hits[0])
+        self.assertIn("PM-PRANAM", database.get_article_raw_content("1001"))
 
         # Profile isolation
         database.toggle_vault_item("1001", profile_id="alice")
